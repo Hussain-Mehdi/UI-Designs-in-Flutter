@@ -47,6 +47,7 @@ Welcome to the Flutter UI Collection! This repository features a diverse range o
  <img src="images\doctorappimages/doctordetaildone2.png" width="350" title="hover text">
   <img src="images\doctorappimages/doctordetaildone1.png" width="350" alt="accessibility text">
   </p>
+   <p>Medical appointment icon: <a href="https://www.flaticon.com/free-icon/medical-appointment_3634680">Flaticon</a>.</p>
    <h2>Project Management</h2>
   <p>
  
