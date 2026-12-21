@@ -34,6 +34,46 @@ class BankPalette {
   static const Color warningSurface = Color(0xFFFFFBEB);
   static const Color danger = Color(0xFFBE123C); // Rose 700
 
+  // Hero surface: deep midnight bleeding into institutional teal. Used once
+  // per screen (the wallet orb, the primary toggle) so it always reads as
+  // "the" focal point on camera.
+  static const Color midnight = Color(0xFF0A1220);
+  static const Color midnightSoft = Color(0xFF14233A);
+  static const RadialGradient heroOrbGradient = RadialGradient(
+    center: Alignment(-0.35, -0.55),
+    radius: 1.15,
+    colors: [Color(0xFF1D4450), Color(0xFF10203A), Color(0xFF0A1220)],
+    stops: [0.0, 0.55, 1.0],
+  );
+  static const LinearGradient heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF14233A), Color(0xFF0A1220), Color(0xFF0F4C4A)],
+    stops: [0.0, 0.6, 1.0],
+  );
+
+  // Category accents — muted, enterprise-safe hues for transaction types.
+  static const Color amber = Color(0xFFD97706);
+  static const Color amberSurface = Color(0xFFFFF7ED);
+  static const Color indigo = Color(0xFF4F46E5);
+  static const Color indigoSurface = Color(0xFFEEF2FF);
+  static const Color rose = Color(0xFFE11D48);
+  static const Color roseSurface = Color(0xFFFFF1F2);
+  static const Color violet = Color(0xFF7C3AED);
+  static const Color violetSurface = Color(0xFFF5F3FF);
+  static const Color sky = Color(0xFF0284C7);
+  static const Color skySurface = Color(0xFFF0F9FF);
+
+  /// Celebration palette for confetti bursts.
+  static const List<Color> celebration = [
+    brandBright,
+    Color(0xFF38BDF8),
+    Color(0xFFFBBF24),
+    Color(0xFFA78BFA),
+    Color(0xFFF472B6),
+    success,
+  ];
+
   static List<BoxShadow> cardShadow({
     double blur = 20,
     double offsetY = 6,
@@ -168,6 +208,12 @@ class BankMotion {
   /// Crisp exit curve for collapsing overlays and dismissing sheets.
   static const Curve accelerate = Cubic(0.4, 0.0, 1.0, 1.0);
 
+  /// Cinematic in-out used for full-screen reveals (slow start, slow land).
+  static const Curve reveal = Cubic(0.72, 0.0, 0.18, 1.0);
+
+  /// Playful spring-like settle with a gentle overshoot for celebratory pops.
+  static const Curve pop = Cubic(0.34, 1.56, 0.64, 1.0);
+
   static const Duration quick = Duration(milliseconds: 160);
   static const Duration standard = Duration(milliseconds: 300);
   static const Duration sheet = Duration(milliseconds: 360);
@@ -261,7 +307,7 @@ class AnimatedBalanceText extends StatelessWidget {
     required this.value,
     required this.hidden,
     this.beginValue,
-    this.duration = const Duration(milliseconds: 820),
+    this.duration = const Duration(milliseconds: 1400),
     this.style,
   });
 
@@ -714,14 +760,20 @@ Route<T> createBankPageRoute<T>(Widget page) {
 }
 
 /// Displays a crisp floating toast notification in the enterprise Bank palette.
-void showBankToast(BuildContext context, String message) {
+///
+/// [bottomOffset] lifts the toast so it never covers a bottom CTA.
+void showBankToast(
+  BuildContext context,
+  String message, {
+  double bottomOffset = 18,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        margin: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+        margin: EdgeInsets.fromLTRB(20, 0, 20, bottomOffset),
         backgroundColor: BankPalette.ink,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
@@ -748,4 +800,513 @@ void showBankToast(BuildContext context, String message) {
         ),
       ),
     );
+}
+
+// ---------------------------------------------------------------------------
+// Signature motion primitives
+// ---------------------------------------------------------------------------
+
+/// Clips a child to a circle — drives the circular reveal page transition.
+class CircleRevealClipper extends CustomClipper<Path> {
+  CircleRevealClipper({required this.center, required this.radius});
+
+  final Offset center;
+  final double radius;
+
+  @override
+  Path getClip(Size size) =>
+      Path()..addOval(Rect.fromCircle(center: center, radius: radius));
+
+  @override
+  bool shouldReclip(covariant CircleRevealClipper oldClipper) =>
+      oldClipper.center != center || oldClipper.radius != radius;
+}
+
+/// Full-screen circular reveal that blooms out of [origin] (a global point,
+/// typically the centre of the button that was just tapped).
+///
+/// The incoming page also settles from a slight zoom, and the page below
+/// recedes, which together read as the new screen "growing out of" the tap.
+Route<T> createBankRevealRoute<T>(Widget page, {required Offset origin}) {
+  return PageRouteBuilder<T>(
+    transitionDuration: const Duration(milliseconds: 680),
+    reverseTransitionDuration: const Duration(milliseconds: 420),
+    pageBuilder: (context, animation, secondaryAnimation) => page,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: BankMotion.reveal,
+        reverseCurve: BankMotion.accelerate.flipped,
+      );
+      return AnimatedBuilder(
+        animation: curved,
+        child: child,
+        builder: (context, child) {
+          final t = curved.value;
+          final size = MediaQuery.sizeOf(context);
+          final maxRadius = [
+            Offset.zero,
+            Offset(size.width, 0),
+            Offset(0, size.height),
+            Offset(size.width, size.height),
+          ].map((corner) => (corner - origin).distance).reduce(math.max);
+          final done = t >= 1.0;
+
+          // Keep the same widget structure for every frame so the page's own
+          // state (and its entrance animation) is never rebuilt mid-flight.
+          return ClipPath(
+            clipBehavior: done ? Clip.none : Clip.antiAlias,
+            clipper: CircleRevealClipper(
+              center: origin,
+              radius: done ? maxRadius * 2 : maxRadius * t,
+            ),
+            child: Transform.scale(
+              scale: 1.06 - 0.06 * t,
+              alignment: Alignment(
+                (origin.dx / size.width) * 2 - 1,
+                (origin.dy / size.height) * 2 - 1,
+              ),
+              child: child,
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Primary CTA that morphs into a circular progress ring, then a checkmark,
+/// before handing off — the "payment is processing" beat of the showcase.
+///
+/// [onCompleted] receives the button's global centre so the next screen can
+/// reveal out of exactly that point.
+class BankMorphButton extends StatefulWidget {
+  const BankMorphButton({
+    super.key,
+    required this.label,
+    required this.onCompleted,
+    this.color = BankPalette.ink,
+    this.gradient,
+    this.height = 54,
+    this.leadingIcon,
+  });
+
+  final String label;
+  final ValueChanged<Offset> onCompleted;
+  final Color color;
+  final Gradient? gradient;
+  final double height;
+  final IconData? leadingIcon;
+
+  @override
+  State<BankMorphButton> createState() => _BankMorphButtonState();
+}
+
+class _BankMorphButtonState extends State<BankMorphButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1250),
+  );
+  bool _started = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    if (_started) return;
+    setState(() => _started = true);
+    HapticFeedback.mediumImpact();
+    _controller.forward().whenComplete(() {
+      if (!mounted) return;
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box == null || !box.hasSize
+          ? Offset.zero
+          : box.localToGlobal(box.size.center(Offset.zero));
+      HapticFeedback.lightImpact();
+      widget.onCompleted(origin);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final morph = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.3, curve: BankMotion.emphasized),
+    );
+    final labelFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.14, curve: Curves.easeOut),
+    );
+    final spin = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.16, 0.8, curve: Curves.easeInOut),
+    );
+    final check = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.76, 0.98, curve: BankMotion.decelerate),
+    );
+
+    return BankPressScale(
+      onTap: _started ? null : _start,
+      scaleDown: 0.97,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fullWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : 280.0;
+          return AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final m = morph.value;
+              final width = fullWidth + (widget.height - fullWidth) * m;
+              final radius = 16 + (widget.height / 2 - 16) * m;
+              final checkScale =
+                  0.6 + 0.4 * BankMotion.pop.transform(check.value);
+
+              return SizedBox(
+                width: fullWidth,
+                height: widget.height,
+                child: Center(
+                  child: Container(
+                    width: width,
+                    height: widget.height,
+                    decoration: BoxDecoration(
+                      color: widget.gradient == null ? widget.color : null,
+                      gradient: widget.gradient,
+                      borderRadius: BorderRadius.circular(radius),
+                      boxShadow: BankPalette.elevatedShadow(
+                        color: widget.color,
+                        alpha: 0.24 + 0.12 * m,
+                        blur: 22 + 10 * m,
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (labelFade.value < 1)
+                          Opacity(
+                            opacity: 1 - labelFade.value,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.leadingIcon != null) ...[
+                                      Icon(
+                                        widget.leadingIcon,
+                                        color: BankPalette.white,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    Text(
+                                      widget.label,
+                                      maxLines: 1,
+                                      style: BankTypography.button.copyWith(
+                                        color: BankPalette.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_started && check.value < 1)
+                          Opacity(
+                            opacity: (1 - check.value).clamp(0.0, 1.0),
+                            child: CustomPaint(
+                              size: Size.square(widget.height * 0.56),
+                              painter: _SpinnerArcPainter(
+                                progress: spin.value,
+                                appear: m,
+                              ),
+                            ),
+                          ),
+                        if (check.value > 0)
+                          Transform.scale(
+                            scale: checkScale,
+                            child: SizedBox.square(
+                              dimension: widget.height * 0.46,
+                              child: CustomPaint(
+                                painter: AnimatedCheckmarkPainter(
+                                  progress: check.value,
+                                  color: BankPalette.white,
+                                  strokeWidth: 3,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SpinnerArcPainter extends CustomPainter {
+  _SpinnerArcPainter({required this.progress, required this.appear});
+
+  final double progress;
+  final double appear;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (appear <= 0.05) return;
+    final rect = Offset.zero & size;
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..color = BankPalette.white.withValues(alpha: 0.16 * appear);
+    canvas.drawCircle(rect.center, size.width / 2, track);
+
+    // Two full turns with a breathing sweep, like a native activity ring.
+    final start = -math.pi / 2 + progress * math.pi * 4;
+    final sweep = math.pi * (0.35 + 0.9 * math.sin(progress * math.pi).abs());
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..color = BankPalette.white.withValues(alpha: appear);
+    canvas.drawArc(rect, start, sweep, false, arc);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpinnerArcPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.appear != appear;
+}
+
+/// One-shot confetti burst. Physics is deterministic (seeded) so every take of
+/// the reel looks identical.
+class BankConfettiPainter extends CustomPainter {
+  BankConfettiPainter({
+    required this.progress,
+    this.origin = const Alignment(0, 0),
+    this.colors = BankPalette.celebration,
+    this.count = 46,
+    this.seed = 11,
+  });
+
+  final double progress;
+  final Alignment origin;
+  final List<Color> colors;
+  final int count;
+  final int seed;
+
+  static const double _seconds = 1.7;
+  static const double _gravity = 520;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final rng = math.Random(seed);
+    final start = origin.alongSize(size);
+    final time = progress * _seconds;
+    final fade = 1 - ((progress - 0.62) / 0.38).clamp(0.0, 1.0);
+
+    for (var i = 0; i < count; i++) {
+      final angle = -math.pi / 2 + (rng.nextDouble() - 0.5) * math.pi * 1.35;
+      final speed = 380 + rng.nextDouble() * 460;
+      final pieceSize = 4.0 + rng.nextDouble() * 5;
+      final spin = (rng.nextDouble() - 0.5) * 14;
+      final isDot = rng.nextDouble() < 0.35;
+      final color = colors[i % colors.length];
+
+      // Air drag: velocity decays exponentially, gravity pulls down.
+      const drag = 2.6;
+      final travel = (1 - math.exp(-drag * time)) / drag;
+      final position =
+          start +
+          Offset(
+            math.cos(angle) * speed * travel,
+            math.sin(angle) * speed * travel + 0.5 * _gravity * time * time,
+          );
+
+      final paint = Paint()..color = color.withValues(alpha: fade);
+      canvas.save();
+      canvas.translate(position.dx, position.dy);
+      canvas.rotate(spin * time);
+      if (isDot) {
+        canvas.drawCircle(Offset.zero, pieceSize * 0.45, paint);
+      } else {
+        // Flip on one axis to fake a 3D tumbling ribbon.
+        final flip = math.cos(spin * time * 1.7).abs().clamp(0.25, 1.0);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: pieceSize * 1.6,
+              height: pieceSize * 0.7 * flip,
+            ),
+            const Radius.circular(1.2),
+          ),
+          paint,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant BankConfettiPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+/// Diagonal light sweep that glides across a circular surface once.
+class OrbSheenPainter extends CustomPainter {
+  OrbSheenPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipPath(Path()..addOval(rect));
+    final travel = -1.4 + 2.8 * progress;
+    final shader = LinearGradient(
+      begin: Alignment(travel - 0.6, -1),
+      end: Alignment(travel + 0.6, 1),
+      colors: [
+        BankPalette.white.withValues(alpha: 0.0),
+        BankPalette.white.withValues(alpha: 0.13),
+        BankPalette.white.withValues(alpha: 0.0),
+      ],
+      stops: const [0.3, 0.5, 0.7],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant OrbSheenPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+/// Fades and lifts its child into place once, after an optional [delay].
+class BankEntrance extends StatelessWidget {
+  const BankEntrance({
+    super.key,
+    required this.child,
+    this.delay = Duration.zero,
+    this.duration = const Duration(milliseconds: 520),
+    this.offsetY = 18,
+  });
+
+  final Widget child;
+  final Duration delay;
+  final Duration duration;
+  final double offsetY;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = delay + duration;
+    final startFraction = total.inMicroseconds == 0
+        ? 0.0
+        : delay.inMicroseconds / total.inMicroseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      child: child,
+      builder: (context, raw, child) {
+        final local = startFraction >= 1
+            ? raw
+            : ((raw - startFraction) / (1 - startFraction)).clamp(0.0, 1.0);
+        final t = BankMotion.decelerate.transform(local);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, offsetY * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Floating "+120.00$" chip that rises off the balance and dissolves.
+/// Give it a new key for every event to replay it.
+class BankDeltaChip extends StatelessWidget {
+  const BankDeltaChip({super.key, required this.amount});
+
+  final double amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = amount >= 0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 2000),
+      builder: (context, t, _) {
+        final appear = BankMotion.pop.transform((t / 0.22).clamp(0.0, 1.0));
+        final rise = BankMotion.decelerate.transform(t);
+        final fade = 1 - ((t - 0.7) / 0.3).clamp(0.0, 1.0);
+        if (fade <= 0) return const SizedBox.shrink();
+        return Opacity(
+          opacity: fade.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, -46 * rise),
+            child: Transform.scale(
+              scale: 0.6 + 0.4 * appear,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: incoming ? BankPalette.brandBright : BankPalette.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: BankPalette.elevatedShadow(
+                    color: incoming ? BankPalette.brand : BankPalette.ink,
+                    alpha: 0.3,
+                    blur: 16,
+                    offsetY: 6,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      incoming
+                          ? Icons.south_west_rounded
+                          : Icons.north_east_rounded,
+                      size: 12,
+                      color: incoming ? BankPalette.midnight : BankPalette.ink,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      formatBankCurrency(amount, includeSign: true),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: incoming
+                            ? BankPalette.midnight
+                            : BankPalette.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
