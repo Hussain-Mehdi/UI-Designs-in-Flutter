@@ -1,200 +1,645 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
-class TransactionDone extends StatelessWidget {
-  const TransactionDone({super.key});
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'bank_widgets.dart';
+
+class TransactionDone extends StatefulWidget {
+  const TransactionDone({
+    super.key,
+    this.title = 'Done',
+    this.message = 'You successfully have refilled the car.',
+    this.primaryLabel = 'AMOUNT',
+    this.primaryValue = '25',
+    this.primaryUnit = 'LTR',
+    this.secondaryLabel = 'WITHDRAW',
+    this.secondaryValue = '34.45',
+    this.secondaryUnit = '\$',
+    this.merchantName = 'Shell Station',
+    this.transactionId = '#BK-48291',
+    this.dateLabel = 'Today · 2:45 PM',
+    this.isIncoming = false,
+    this.onDone,
+  });
+
+  final String title;
+  final String message;
+  final String primaryLabel;
+  final String primaryValue;
+  final String primaryUnit;
+  final String secondaryLabel;
+  final String secondaryValue;
+  final String secondaryUnit;
+  final String merchantName;
+  final String transactionId;
+  final String dateLabel;
+  final bool isIncoming;
+  final VoidCallback? onDone;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-        color: const Color(0xffdef2f0),
-        child: Column(
-          children: [
-            const SizedBox(
-              height: 100,
-            ),
-            Container(
-              width: 220,
-              height: 220,
-              decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(125),
-                  color: Colors.white),
-              child: Stack(
-                children: [
-                  const Positioned(
-                      left: 90,
-                      top: 35,
-                      child: ImageIcon(
-                        AssetImage("./images/bankapp/check.png"),
-                        color: Colors.black45,
-                        size: 40,
-                      )),
-                  const Positioned(
-                      left: 80,
-                      top: 90,
-                      child: Text(
-                        "Done",
-                        style: TextStyle(
-                            fontSize: 30, fontWeight: FontWeight.w300),
-                      )),
-                  Positioned(
-                      left: 40,
-                      top: 150,
-                      child: Container(
-                        width: 140,
-                        child: const Text(
-                          "You successfully have refilled the car.",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              wordSpacing: 2,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w300),
-                        ),
-                      ))
-                ],
+  State<TransactionDone> createState() => _TransactionDoneState();
+}
+
+class _TransactionDoneState extends State<TransactionDone>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  String? _activeAction;
+  bool _copiedId = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1050),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _triggerReceiptAction(String id, String feedback) {
+    setState(() => _activeAction = id);
+    showBankToast(context, feedback);
+  }
+
+  void _copyReference() {
+    Clipboard.setData(ClipboardData(text: widget.transactionId));
+    setState(() => _copiedId = true);
+    showBankToast(context, 'Copied ${widget.transactionId} to clipboard');
+  }
+
+  Widget _buildStatusOrb(double orbSize) {
+    final orbScaleAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.44, curve: BankMotion.decelerate),
+    );
+    final checkAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.22, 0.66, curve: BankMotion.decelerate),
+    );
+    final pulseAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.24, 1.0, curve: Curves.linear),
+    );
+    final textAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.30, 0.72, curve: BankMotion.decelerate),
+    );
+
+    final accent = widget.isIncoming ? BankPalette.success : BankPalette.brand;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return SizedBox(
+          width: orbSize + 100,
+          height: orbSize + 40,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              CustomPaint(
+                size: Size(orbSize + 100, orbSize + 100),
+                painter: ConfirmationPulsePainter(
+                  progress: pulseAnim.value,
+                  orbRadius: orbSize / 2,
+                  color: accent,
+                ),
               ),
-            ),
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.only(top: 100),
-                decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.only(
-                        topLeft: Radius.elliptical(40, 40),
-                        topRight: Radius.elliptical(40, 40))),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: 100,
-                      left: 60,
-                      child: Text("Amount".toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: Color(0xff8b8d8c),
-                          )),
+              Transform.scale(
+                scale: 0.88 + 0.12 * orbScaleAnim.value,
+                child: Container(
+                  width: orbSize,
+                  height: orbSize,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: BankPalette.white,
+                    border: Border.all(color: BankPalette.border, width: 1.2),
+                    boxShadow: BankPalette.cardShadow(
+                      blur: 36,
+                      offsetY: 16,
+                      alpha: 0.08,
                     ),
-                    Container(
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            top: 130,
-                            left: 70,
-                            child: Text(
-                              "25".toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 25,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color.fromARGB(167, 0, 0, 0)),
-                            ),
-                          ),
-                          Positioned(
-                            top: 140,
-                            left: 100,
-                            child: Text(
-                              "Ltr".toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                  color: Color.fromARGB(167, 0, 0, 0)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Stack(
-                      children: [
-                        Positioned(
-                          top: 130,
-                          left: 210,
-                          child: Text(
-                            "34.45".toUpperCase(),
-                            style: const TextStyle(
-                                fontSize: 25,
-                                fontWeight: FontWeight.w600,
-                                color: Color.fromARGB(167, 0, 0, 0)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: BankPalette.brandSurface,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: BankPalette.brandBorder,
+                            width: 1.2,
                           ),
                         ),
-                        Positioned(
-                          top: 140,
-                          left: 275,
-                          child: Text(
-                            "\$".toUpperCase(),
-                            style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400,
-                                color: Color.fromARGB(167, 0, 0, 0)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Positioned(
-                      top: 100,
-                      left: 210,
-                      child: Text("withdraw".toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: Color(0xff8b8d8c),
-                          )),
-                    ),
-                    const Positioned(
-                      top: 180,
-                      left: 53,
-                      child: Text(
-                        "----------------------------",
-                        style: TextStyle(
-                            letterSpacing: 5, fontWeight: FontWeight.w400),
-                      ),
-                    ),
-                    Positioned(
-                      top: 230,
-                      child: Container(
-                        width: MediaQuery.of(context).size.width,
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            ImageIcon(
-                              AssetImage("./images/bankapp/share.png"),
-                              size: 30,
-                              color: Colors.black,
-                            ),
-                            ImageIcon(
-                                AssetImage("./images/bankapp/download.png")),
-                            ImageIcon(AssetImage("./images/bankapp/print.png")),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 290,
-                      left: 90,
-                      child: Material(
-                        borderRadius: BorderRadius.circular(30),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(30),
-                          onTap: () {},
-                          child: Ink(
-                            width: 180,
-                            height: 60,
-                            decoration: BoxDecoration(
-                                color: const Color(0xfffbd282),
-                                borderRadius: BorderRadius.circular(30)),
-                            child: const Center(
-                              child: Text(
-                                "Ok",
-                                style: TextStyle(
-                                    color: Color.fromARGB(209, 56, 56, 56)),
+                        child: Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CustomPaint(
+                              painter: AnimatedCheckmarkPainter(
+                                progress: checkAnim.value,
+                                color: accent,
+                                strokeWidth: 3.2,
                               ),
                             ),
                           ),
                         ),
                       ),
-                    )
-                  ],
+                      const SizedBox(height: 14),
+                      Opacity(
+                        opacity: textAnim.value,
+                        child: Transform.translate(
+                          offset: Offset(0, (1 - textAnim.value) * 6),
+                          child: Text(
+                            widget.title,
+                            style: BankTypography.receiptTitle,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Opacity(
+                        opacity: textAnim.value,
+                        child: Text(
+                          widget.message,
+                          textAlign: TextAlign.center,
+                          style: BankTypography.caption.copyWith(
+                            color: BankPalette.textSecondary,
+                            height: 1.38,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            )
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildReceiptCard() {
+    final sheetSlide = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.16, 0.72, curve: BankMotion.decelerate),
+    );
+    final detailFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.42, 0.88, curve: BankMotion.decelerate),
+    );
+    final buttonFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.54, 1.0, curve: BankMotion.decelerate),
+    );
+
+    const notchY = 152.0;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, 0.14),
+        end: Offset.zero,
+      ).animate(sheetSlide),
+      child: FadeTransition(
+        opacity: sheetSlide,
+        child: Container(
+          decoration: BoxDecoration(
+            boxShadow: BankPalette.elevatedShadow(
+              blur: 32,
+              offsetY: -8,
+              alpha: 0.08,
+            ),
+          ),
+          child: ClipPath(
+            clipper: TicketNotchClipper(
+              notchY: notchY,
+              notchRadius: 10,
+              topRadius: 32,
+            ),
+            child: Container(
+              width: double.infinity,
+              color: BankPalette.white,
+              padding: EdgeInsets.fromLTRB(26, 26, 26, 24 + bottomInset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Merchant & copyable transaction ID header pill.
+                  FadeTransition(
+                    opacity: detailFade,
+                    child: BankPressScale(
+                      key: const ValueKey('receipt-copy-id'),
+                      tooltip: 'Copy reference ID',
+                      scaleDown: 0.96,
+                      onTap: _copyReference,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BankPalette.canvas,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: BankPalette.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: BankPalette.success,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                '${widget.merchantName} · ${widget.transactionId}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: BankPalette.inkSoft,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              _copiedId
+                                  ? Icons.check_rounded
+                                  : Icons.copy_rounded,
+                              size: 13,
+                              color: _copiedId
+                                  ? BankPalette.success
+                                  : BankPalette.textSubtle,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+
+                  // Amount & Withdraw columns.
+                  FadeTransition(
+                    opacity: detailFade,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _ReceiptMetric(
+                            label: widget.primaryLabel,
+                            value: widget.primaryValue,
+                            unit: widget.primaryUnit,
+                          ),
+                        ),
+                        Container(
+                          width: 1,
+                          height: 44,
+                          color: BankPalette.border,
+                        ),
+                        Expanded(
+                          child: _ReceiptMetric(
+                            label: widget.secondaryLabel,
+                            value: widget.secondaryValue,
+                            unit: widget.secondaryUnit,
+                            accent: widget.isIncoming
+                                ? BankPalette.success
+                                : BankPalette.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  const DashedDivider(color: BankPalette.borderStrong),
+                  const SizedBox(height: 16),
+
+                  FadeTransition(
+                    opacity: detailFade,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.dateLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: BankTypography.caption,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BankPalette.successSurface,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'SETTLED',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: BankPalette.success,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+
+                  // Crisp vector receipt action buttons.
+                  FadeTransition(
+                    opacity: detailFade,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _ReceiptActionButton(
+                          id: 'share',
+                          label: 'Share',
+                          icon: Icons.ios_share_rounded,
+                          selected: _activeAction == 'share',
+                          onTap: () => _triggerReceiptAction(
+                            'share',
+                            'Receipt link ready to share',
+                          ),
+                        ),
+                        _ReceiptActionButton(
+                          id: 'download',
+                          label: 'Save PDF',
+                          icon: Icons.download_rounded,
+                          selected: _activeAction == 'download',
+                          onTap: () => _triggerReceiptAction(
+                            'download',
+                            'Saved receipt ${widget.transactionId}',
+                          ),
+                        ),
+                        _ReceiptActionButton(
+                          id: 'print',
+                          label: 'Print',
+                          icon: Icons.print_outlined,
+                          selected: _activeAction == 'print',
+                          onTap: () => _triggerReceiptAction(
+                            'print',
+                            'Receipt sent to print queue',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Confident full-width Slate 900 primary CTA button.
+                  FadeTransition(
+                    opacity: buttonFade,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.2),
+                        end: Offset.zero,
+                      ).animate(buttonFade),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: BankPressScale(
+                          key: const ValueKey('transaction-ok'),
+                          onTap: () {
+                            if (widget.onDone != null) {
+                              widget.onDone!();
+                            } else {
+                              Navigator.of(context).maybePop();
+                            }
+                          },
+                          child: Container(
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: BankPalette.ink,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: BankPalette.elevatedShadow(
+                                color: BankPalette.ink,
+                                alpha: 0.22,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Ok',
+                                style: BankTypography.button.copyWith(
+                                  color: BankPalette.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+
+    return Scaffold(
+      backgroundColor: BankPalette.canvasAlt,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF3F6F9), Color(0xFFE7F2F0)],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final orbSize = math
+                      .min(
+                        constraints.maxWidth * 0.56,
+                        constraints.maxHeight * 0.30,
+                      )
+                      .clamp(178.0, 228.0);
+
+                  return Column(
+                    children: [
+                      if (canPop)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: BankPressScale(
+                              tooltip: 'Close receipt',
+                              onTap: () => Navigator.of(context).maybePop(),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: BankPalette.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: BankPalette.border),
+                                  boxShadow: BankPalette.cardShadow(
+                                    blur: 10,
+                                    offsetY: 3,
+                                    alpha: 0.04,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  color: BankPalette.ink,
+                                  size: 19,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 24),
+                      const Spacer(),
+                      _buildStatusOrb(orbSize),
+                      const Spacer(),
+                      _buildReceiptCard(),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReceiptMetric extends StatelessWidget {
+  const _ReceiptMetric({
+    required this.label,
+    required this.value,
+    required this.unit,
+    this.accent = BankPalette.ink,
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label.toUpperCase(), style: BankTypography.microLabel),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BankTypography.metricValue.copyWith(color: accent),
+              ),
+            ),
+            if (unit.isNotEmpty) ...[
+              const SizedBox(width: 3),
+              Text(
+                unit.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: BankPalette.textMuted,
+                ),
+              ),
+            ],
           ],
-        ));
+        ),
+      ],
+    );
+  }
+}
+
+class _ReceiptActionButton extends StatelessWidget {
+  const _ReceiptActionButton({
+    required this.id,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String id;
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return BankPressScale(
+      key: ValueKey('receipt-action-$id'),
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: BankMotion.quick,
+            curve: BankMotion.decelerate,
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: selected ? BankPalette.brandSurface : BankPalette.canvas,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? BankPalette.brand : BankPalette.border,
+              ),
+            ),
+            child: Icon(
+              selected ? Icons.check_rounded : icon,
+              color: selected ? BankPalette.brand : BankPalette.ink,
+              size: 20,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: selected ? BankPalette.brand : BankPalette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
