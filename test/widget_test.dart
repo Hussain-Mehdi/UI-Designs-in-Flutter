@@ -26,7 +26,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: DoctorDashboard()));
 
     expect(find.text('Find your doctor'), findsOneWidget);
-    expect(find.text('Top doctors'), findsOneWidget);
+    expect(find.text('Featured profiles'), findsOneWidget);
   });
 
   testWidgets('Dashboard search opens animated doctor search', (
@@ -43,10 +43,10 @@ void main() {
     expect(find.text('in good hands.'), findsOneWidget);
     expect(find.text('Find care by specialty'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Amelia');
+    await tester.enterText(find.byType(TextField), 'Omar');
     await tester.pump();
     expect(find.text('Search results'), findsOneWidget);
-    expect(find.text('Dr. Amelia Wilson'), findsWidgets);
+    expect(find.text('Dr. Omar F. Abou Ezzeddine'), findsWidgets);
   });
 
   testWidgets('Doctor detail renders', (WidgetTester tester) async {
@@ -105,6 +105,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Appointment booked'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('appointment-booked-check')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('appointment-count-badge')),
       findsOneWidget,
