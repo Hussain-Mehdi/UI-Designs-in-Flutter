@@ -173,7 +173,7 @@ void main() {
     expect(find.text('10'), findsOneWidget);
     expect(find.text('Shell Station'), findsOneWidget);
 
-    // At least 8 list rows are visibly rendered on the main screen.
+    // Six roomy rows sit fully clear of the floating + button.
     final visibleRows = [
       'Shell Station',
       'Liam Brooks',
@@ -181,19 +181,31 @@ void main() {
       'Stripe Payout',
       'Blue Bottle Coffee',
       'Noah Carter',
-      'Whole Foods Market',
-      'Cloud+ Storage',
     ];
     for (final title in visibleRows) {
       expect(find.text(title), findsOneWidget);
     }
-    final cardBottom = tester
-        .getRect(find.byKey(const ValueKey('bank-activity-list-card')))
+    final toggleTop = tester
+        .getRect(find.byKey(const ValueKey('bank-menu-toggle')))
+        .top;
+    final sixthRowBottom = tester
+        .getRect(find.byKey(const ValueKey('bank-activity-5')))
         .bottom;
-    final eighthRowBottom = tester
-        .getRect(find.byKey(const ValueKey('bank-activity-7')))
-        .bottom;
-    expect(eighthRowBottom, lessThanOrEqualTo(cardBottom));
+    expect(sixthRowBottom, lessThanOrEqualTo(toggleTop));
+
+    // The rest of the feed scrolls up from behind the button.
+    await tester.drag(
+      find.byKey(const ValueKey('bank-activity-list-card')),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cloud+ Storage'), findsOneWidget);
+    expect(find.text('Delta Air Lines'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('bank-activity-list-card')),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('bank-see-all')));
     await tester.pumpAndSettle();
@@ -209,4 +221,28 @@ void main() {
     expect(find.text('7 items'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Instant deposit morphs, lands on the balance and highlights the new row',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MaterialApp(home: BankHomeScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('bank-add-funds')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-deposit')));
+      await tester.pumpAndSettle();
+
+      // Default preset is 250.00$.
+      expect(find.text('38,954.25\$'), findsOneWidget);
+      expect(find.text('Wallet Deposit'), findsOneWidget);
+      expect(find.text('11'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
