@@ -1,5 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'doctor_profiles.dart';
 
 class DoctorDetail extends StatefulWidget {
   const DoctorDetail({
@@ -10,6 +13,10 @@ class DoctorDetail extends StatefulWidget {
     this.image = 'images/doctorappimages/doctor2.png',
     this.rating = '4.9',
     this.experience = '12 years',
+    this.location = '',
+    this.focus = '',
+    this.profileUrl = '',
+    this.accent = const Color(0xff3568D4),
   });
 
   final String name;
@@ -18,6 +25,10 @@ class DoctorDetail extends StatefulWidget {
   final String image;
   final String rating;
   final String experience;
+  final String location;
+  final String focus;
+  final String profileUrl;
+  final Color accent;
 
   @override
   State<DoctorDetail> createState() => _DoctorDetailState();
@@ -61,7 +72,7 @@ class _DoctorDetailState extends State<DoctorDetail>
     'December',
   ];
 
-  int _selectedDate = 1;
+  int _selectedDate = 0;
   int _selectedTime = 1;
   bool _favorite = false;
   bool _booked = false;
@@ -132,6 +143,16 @@ class _DoctorDetailState extends State<DoctorDetail>
       setState(() => _booked = true);
       _animateAppointmentFlight();
     }
+  }
+
+  Future<void> _copyProfileLink() async {
+    await Clipboard.setData(ClipboardData(text: widget.profileUrl));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Public profile link copied')));
   }
 
   void _animateAppointmentFlight() {
@@ -224,8 +245,6 @@ class _DoctorDetailState extends State<DoctorDetail>
                         width: 32,
                         height: 32,
                         fit: BoxFit.contain,
-                        color: Colors.black,
-                        colorBlendMode: BlendMode.srcIn,
                       ),
                       Positioned(
                         top: -8,
@@ -325,19 +344,27 @@ class _DoctorDetailState extends State<DoctorDetail>
                           color: Colors.white.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              CupertinoIcons.circle_fill,
-                              size: 8,
-                              color: Color(0xff27AE83),
+                              widget.profileUrl.isEmpty
+                                  ? CupertinoIcons.circle_fill
+                                  : CupertinoIcons.doc_text_fill,
+                              size: 11,
+                              color: widget.profileUrl.isEmpty
+                                  ? Color(0xff27AE83)
+                                  : _primary,
                             ),
                             SizedBox(width: 6),
                             Text(
-                              'AVAILABLE TODAY',
+                              widget.profileUrl.isEmpty
+                                  ? 'NEXT AVAILABLE'
+                                  : 'PUBLIC PROFILE',
                               style: TextStyle(
-                                color: Color(0xff2D725F),
+                                color: widget.profileUrl.isEmpty
+                                    ? Color(0xff2D725F)
+                                    : _primary,
                                 fontSize: 9,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.6,
@@ -366,44 +393,74 @@ class _DoctorDetailState extends State<DoctorDetail>
                     ),
                     Positioned(
                       left: 18,
+                      right: 210,
                       top: 132,
-                      child: Row(
-                        children: [
-                          const Icon(
-                            CupertinoIcons.star_fill,
-                            size: 18,
-                            color: Color(0xffE9A92F),
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            widget.rating,
-                            style: const TextStyle(
-                              color: Color(0xff244C8F),
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
+                      child: widget.profileUrl.isEmpty
+                          ? Row(
+                              children: [
+                                const Icon(
+                                  CupertinoIcons.star_fill,
+                                  size: 18,
+                                  color: Color(0xffE9A92F),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  widget.rating,
+                                  style: const TextStyle(
+                                    color: Color(0xff244C8F),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Flexible(
+                                  child: Text(
+                                    'patient rating',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Color(0xff54719B),
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                const Icon(
+                                  CupertinoIcons.location_solid,
+                                  size: 13,
+                                  color: Color(0xff54719B),
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    widget.location,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xff244C8F),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'patient rating',
-                            style: TextStyle(
-                              color: Color(0xff54719B),
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                     Positioned(
                       right: -7,
                       bottom: -6,
                       child: Hero(
                         tag: 'doctor-${widget.name}',
-                        child: Image.asset(
-                          widget.image,
+                        child: DoctorAvatar(
+                          name: widget.name,
+                          accent: widget.accent,
+                          image: widget.image,
                           width: 205,
                           height: 236,
-                          fit: BoxFit.contain,
+                          borderRadius: BorderRadius.circular(70),
                         ),
                       ),
                     ),
@@ -473,37 +530,96 @@ class _DoctorDetailState extends State<DoctorDetail>
             0.48,
           ),
           const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
+          if (widget.profileUrl.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  _Stat(
+                    value: widget.rating,
+                    label: 'Rating',
+                    icon: CupertinoIcons.star_fill,
+                  ),
+                  _DividerLine(),
+                  _Stat(
+                    value: '1.2k',
+                    label: 'Patients',
+                    icon: CupertinoIcons.person_2,
+                  ),
+                  _DividerLine(),
+                  _Stat(
+                    value: widget.experience,
+                    label: 'Experience',
+                    icon: CupertinoIcons.briefcase,
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.doc_text_fill,
+                        color: _primary,
+                        size: 17,
+                      ),
+                      SizedBox(width: 7),
+                      Text(
+                        'PUBLIC DIRECTORY LISTING',
+                        style: TextStyle(
+                          color: _primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Sample profile details are sourced from the provider directory.',
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _copyProfileLink,
+                      icon: const Icon(CupertinoIcons.link, size: 15),
+                      label: const Text('Copy official profile link'),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: _primary,
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                _Stat(
-                  value: widget.rating,
-                  label: 'Rating',
-                  icon: CupertinoIcons.star_fill,
-                ),
-                _DividerLine(),
-                _Stat(
-                  value: '1.2k',
-                  label: 'Patients',
-                  icon: CupertinoIcons.person_2,
-                ),
-                _DividerLine(),
-                _Stat(
-                  value: widget.experience,
-                  label: 'Experience',
-                  icon: CupertinoIcons.briefcase,
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 24),
-          const Text(
-            'About',
+          Text(
+            widget.profileUrl.isEmpty ? 'About' : 'Profile highlights',
             style: TextStyle(
               color: _ink,
               fontSize: 17,
@@ -511,9 +627,11 @@ class _DoctorDetailState extends State<DoctorDetail>
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'A highly experienced specialist focused on clear communication, preventive care, and personalized treatment plans for every patient.',
-            style: TextStyle(color: _muted, height: 1.55, fontSize: 13),
+          Text(
+            widget.focus.isEmpty
+                ? 'A highly experienced specialist focused on clear communication, preventive care, and personalized treatment plans for every patient.'
+                : widget.focus,
+            style: const TextStyle(color: _muted, height: 1.55, fontSize: 13),
           ),
           const SizedBox(height: 22),
           Wrap(
@@ -522,8 +640,10 @@ class _DoctorDetailState extends State<DoctorDetail>
             spacing: 8,
             runSpacing: 8,
             children: [
-              const Text(
-                'Choose a date',
+              Text(
+                widget.profileUrl.isEmpty
+                    ? 'Choose a date'
+                    : 'Choose a sample date',
                 style: TextStyle(
                   color: _ink,
                   fontSize: 17,
@@ -657,21 +777,26 @@ class _DoctorDetailState extends State<DoctorDetail>
             ),
           ),
           const SizedBox(height: 24),
-          const Wrap(
+          Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
               Text(
-                'Available time',
+                widget.profileUrl.isEmpty
+                    ? 'Available time'
+                    : 'Sample appointment times',
                 style: TextStyle(
                   color: _ink,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              Text('Local time', style: TextStyle(color: _muted, fontSize: 11)),
+              const Text(
+                'Local time',
+                style: TextStyle(color: _muted, fontSize: 11),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -787,18 +912,42 @@ class _DoctorDetailState extends State<DoctorDetail>
             key: ValueKey(_booked),
             onPressed: _booked ? null : () => _confirmAppointment(times),
             style: FilledButton.styleFrom(
-              backgroundColor: _booked ? const Color(0xff239A79) : _primary,
-              disabledBackgroundColor: const Color(0xff239A79),
+              backgroundColor: _primary,
+              disabledBackgroundColor: _primary,
               disabledForegroundColor: Colors.white,
               minimumSize: const Size.fromHeight(56),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            child: Text(
-              _booked ? 'Appointment booked' : 'Book appointment',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
+            child: _booked
+                ? const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        CupertinoIcons.check_mark_circled_solid,
+                        key: ValueKey('appointment-booked-check'),
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Appointment booked',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : const Text(
+                    'Book appointment',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
           ),
         ),
       ),
@@ -860,8 +1009,6 @@ class _AppointmentFlight extends StatelessWidget {
           width: 36,
           height: 36,
           fit: BoxFit.contain,
-          color: Colors.black,
-          colorBlendMode: BlendMode.srcIn,
         ),
       ),
     );
@@ -1021,11 +1168,13 @@ class _AppointmentConfirmationDialogState
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(15),
-                          child: Image.asset(
-                            widget.image,
+                          child: DoctorAvatar(
+                            name: widget.name,
+                            accent: const Color(0xff3568D4),
+                            image: widget.image,
                             width: 62,
                             height: 70,
-                            fit: BoxFit.cover,
+                            borderRadius: BorderRadius.circular(15),
                           ),
                         ),
                         const SizedBox(width: 12),
