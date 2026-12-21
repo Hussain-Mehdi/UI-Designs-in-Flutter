@@ -52,31 +52,70 @@ class _TransactionDoneState extends State<TransactionDone>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1050),
-    )..forward();
+      duration: const Duration(milliseconds: 1800),
+    );
+  }
+
+  Animation<double>? _routeAnimation;
+  bool _entranceStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entranceStarted || _routeAnimation != null) return;
+
+    // Hold the celebration until the page transition has mostly landed, so
+    // the checkmark and confetti play on a fully revealed screen.
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (routeAnimation == null || routeAnimation.value >= 0.7) {
+      _startEntrance();
+    } else {
+      _routeAnimation = routeAnimation..addListener(_onRouteTick);
+    }
+  }
+
+  void _onRouteTick() {
+    if ((_routeAnimation?.value ?? 1) >= 0.7) _startEntrance();
+  }
+
+  void _startEntrance() {
+    if (_entranceStarted) return;
+    _entranceStarted = true;
+    _routeAnimation?.removeListener(_onRouteTick);
+    _controller.forward();
+    HapticFeedback.mediumImpact();
   }
 
   @override
   void dispose() {
+    _routeAnimation?.removeListener(_onRouteTick);
     _controller.dispose();
     super.dispose();
   }
 
   void _triggerReceiptAction(String id, String feedback) {
     setState(() => _activeAction = id);
-    showBankToast(context, feedback);
+    showBankToast(context, feedback, bottomOffset: 96);
   }
 
   void _copyReference() {
     Clipboard.setData(ClipboardData(text: widget.transactionId));
     setState(() => _copiedId = true);
-    showBankToast(context, 'Copied ${widget.transactionId} to clipboard');
+    showBankToast(
+      context,
+      'Copied ${widget.transactionId} to clipboard',
+      bottomOffset: 96,
+    );
   }
 
   Widget _buildStatusOrb(double orbSize) {
     final orbScaleAnim = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.44, curve: BankMotion.decelerate),
+      curve: const Interval(0.0, 0.36, curve: BankMotion.pop),
+    );
+    final confettiAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.24, 1.0, curve: Curves.linear),
     );
     final checkAnim = CurvedAnimation(
       parent: _controller,
@@ -111,74 +150,88 @@ class _TransactionDoneState extends State<TransactionDone>
                   color: accent,
                 ),
               ),
-              Transform.scale(
-                scale: 0.88 + 0.12 * orbScaleAnim.value,
-                child: Container(
-                  width: orbSize,
-                  height: orbSize,
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: BankPalette.white,
-                    border: Border.all(color: BankPalette.border, width: 1.2),
-                    boxShadow: BankPalette.cardShadow(
-                      blur: 36,
-                      offsetY: 16,
-                      alpha: 0.08,
+              // Celebration burst bursting out from behind the status orb.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: BankConfettiPainter(
+                      progress: confettiAnim.value,
+                      origin: Alignment.center,
                     ),
                   ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: BankPalette.brandSurface,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: BankPalette.brandBorder,
-                            width: 1.2,
+                ),
+              ),
+              Transform.scale(
+                scale: 0.7 + 0.3 * orbScaleAnim.value,
+                child: Opacity(
+                  opacity: (orbScaleAnim.value * 2.5).clamp(0.0, 1.0),
+                  child: Container(
+                    width: orbSize,
+                    height: orbSize,
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: BankPalette.white,
+                      border: Border.all(color: BankPalette.border, width: 1.2),
+                      boxShadow: BankPalette.cardShadow(
+                        blur: 36,
+                        offsetY: 16,
+                        alpha: 0.08,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: BankPalette.brandSurface,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: BankPalette.brandBorder,
+                              width: 1.2,
+                            ),
                           ),
-                        ),
-                        child: Center(
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: CustomPaint(
-                              painter: AnimatedCheckmarkPainter(
-                                progress: checkAnim.value,
-                                color: accent,
-                                strokeWidth: 3.2,
+                          child: Center(
+                            child: SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CustomPaint(
+                                painter: AnimatedCheckmarkPainter(
+                                  progress: checkAnim.value,
+                                  color: accent,
+                                  strokeWidth: 3.2,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      Opacity(
-                        opacity: textAnim.value,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - textAnim.value) * 6),
+                        const SizedBox(height: 14),
+                        Opacity(
+                          opacity: textAnim.value,
+                          child: Transform.translate(
+                            offset: Offset(0, (1 - textAnim.value) * 6),
+                            child: Text(
+                              widget.title,
+                              style: BankTypography.receiptTitle,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Opacity(
+                          opacity: textAnim.value,
                           child: Text(
-                            widget.title,
-                            style: BankTypography.receiptTitle,
+                            widget.message,
+                            textAlign: TextAlign.center,
+                            style: BankTypography.caption.copyWith(
+                              color: BankPalette.textSecondary,
+                              height: 1.38,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Opacity(
-                        opacity: textAnim.value,
-                        child: Text(
-                          widget.message,
-                          textAlign: TextAlign.center,
-                          style: BankTypography.caption.copyWith(
-                            color: BankPalette.textSecondary,
-                            height: 1.38,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -201,6 +254,11 @@ class _TransactionDoneState extends State<TransactionDone>
     final buttonFade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(0.54, 1.0, curve: BankMotion.decelerate),
+    );
+
+    final countUp = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.36, 0.9, curve: BankMotion.decelerate),
     );
 
     const notchY = 152.0;
@@ -312,13 +370,25 @@ class _TransactionDoneState extends State<TransactionDone>
                           color: BankPalette.border,
                         ),
                         Expanded(
-                          child: _ReceiptMetric(
-                            label: widget.secondaryLabel,
-                            value: widget.secondaryValue,
-                            unit: widget.secondaryUnit,
-                            accent: widget.isIncoming
-                                ? BankPalette.success
-                                : BankPalette.ink,
+                          // Amount ticks up from zero as the receipt lands.
+                          child: AnimatedBuilder(
+                            animation: countUp,
+                            builder: (context, _) {
+                              final target = double.tryParse(
+                                widget.secondaryValue,
+                              );
+                              final shown = target == null
+                                  ? widget.secondaryValue
+                                  : (target * countUp.value).toStringAsFixed(2);
+                              return _ReceiptMetric(
+                                label: widget.secondaryLabel,
+                                value: shown,
+                                unit: widget.secondaryUnit,
+                                accent: widget.isIncoming
+                                    ? BankPalette.success
+                                    : BankPalette.ink,
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -430,7 +500,7 @@ class _TransactionDoneState extends State<TransactionDone>
                           child: Container(
                             height: 54,
                             decoration: BoxDecoration(
-                              color: BankPalette.ink,
+                              gradient: BankPalette.heroGradient,
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: BankPalette.elevatedShadow(
                                 color: BankPalette.ink,
