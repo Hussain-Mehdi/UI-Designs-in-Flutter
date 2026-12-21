@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'bank_widgets.dart';
 import 'dashboard.dart';
@@ -16,9 +18,20 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     with TickerProviderStateMixin {
   late final AnimationController _introController;
   late final AnimationController _menuController;
+  late final AnimationController _sheenController;
 
   double _balance = 38704.25;
-  double _previousBalance = 35920.00;
+  // Starts at zero so the balance counts up on launch.
+  double _previousBalance = 0;
+
+  /// Transaction that was just added; its row plays a one-time highlight.
+  String? _freshTxId;
+
+  /// Signed amount of the latest balance change, shown as a floating chip.
+  double? _lastDelta;
+
+  /// Bumped on every balance change so one-shot effects replay.
+  int _balanceEvent = 0;
   bool _hideBalance = false;
   bool _menuOpen = false;
   double _monthlyGoal = 52000.0;
@@ -70,6 +83,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     ),
     const _BankActivity(
       title: 'Liam Brooks',
+      avatarAsset: 'images/bankapp/pot1.jpg',
       subtitle: 'Split dinner transfer',
       icon: Icons.arrow_downward_rounded,
       primaryLabel: 'FROM',
@@ -126,6 +140,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     ),
     const _BankActivity(
       title: 'Noah Carter',
+      avatarAsset: 'images/bankapp/pot4.jpg',
       subtitle: 'Concert ticket refund',
       icon: Icons.arrow_downward_rounded,
       primaryLabel: 'FROM',
@@ -168,6 +183,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     ),
     const _BankActivity(
       title: 'Maya Patel',
+      avatarAsset: 'images/bankapp/pot3.jpg',
       subtitle: 'Apartment utilities share',
       icon: Icons.arrow_upward_rounded,
       primaryLabel: 'TO',
@@ -201,7 +217,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
       id: 'gas',
       label: 'Gas',
       icon: Icons.local_gas_station_rounded,
-      angleDeg: 180,
+      angleDeg: 168,
       sheetTitle: 'Refill Car',
       sheetSubtitle: 'Authorize a direct pump payment from your wallet.',
       presets: [25, 34.45, 50, 75],
@@ -257,7 +273,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
       id: 'bill',
       label: 'Bill',
       icon: Icons.receipt_long_rounded,
-      angleDeg: 0,
+      angleDeg: 12,
       sheetTitle: 'Pay Bill',
       sheetSubtitle: 'Settle a scheduled utility or vendor invoice.',
       presets: [45, 64.20, 95, 140],
@@ -279,10 +295,17 @@ class _BankHomeScreenState extends State<BankHomeScreen>
   @override
   void initState() {
     super.initState();
+    _sheenController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    );
     _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..forward();
+      duration: const Duration(milliseconds: 1400),
+    );
+    _introController.forward().whenComplete(() {
+      if (mounted) _sheenController.forward(from: 0);
+    });
     _menuController = AnimationController(
       vsync: this,
       duration: BankMotion.menuOpen,
@@ -294,6 +317,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
   void dispose() {
     _introController.dispose();
     _menuController.dispose();
+    _sheenController.dispose();
     super.dispose();
   }
 
@@ -329,31 +353,72 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     );
   }
 
-  void _openReceipt(_BankActivity activity) {
-    Navigator.of(context).push(
-      createBankPageRoute<void>(
-        TransactionDone(
-          title: activity.isIncoming ? 'Received' : 'Done',
-          message: activity.confirmationMessage,
-          primaryLabel: activity.primaryLabel,
-          primaryValue: activity.primaryValue,
-          primaryUnit: activity.primaryUnit,
-          secondaryLabel: activity.secondaryLabel,
-          secondaryValue: activity.amount.toStringAsFixed(2),
-          secondaryUnit: '\$',
-          merchantName: activity.title,
-          transactionId: activity.txId,
-          dateLabel: activity.dateLabel,
-          isIncoming: activity.isIncoming,
-        ),
+  /// Rows cascade in one after another during the launch choreography.
+  Widget _staggeredRow(Widget row, int index) {
+    if (index > 9) return row;
+    final start = (0.32 + index * 0.05).clamp(0.0, 0.8);
+    final animation = CurvedAnimation(
+      parent: _introController,
+      curve: Interval(
+        start,
+        (start + 0.3).clamp(0.0, 1.0),
+        curve: BankMotion.decelerate,
+      ),
+    );
+    return FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.45),
+          end: Offset.zero,
+        ).animate(animation),
+        child: row,
       ),
     );
   }
 
-  void _applyTransaction({
+  Future<void> _openReceipt(_BankActivity activity, {Offset? origin}) {
+    final page = TransactionDone(
+      title: activity.isIncoming ? 'Received' : 'Done',
+      message: activity.confirmationMessage,
+      primaryLabel: activity.primaryLabel,
+      primaryValue: activity.primaryValue,
+      primaryUnit: activity.primaryUnit,
+      secondaryLabel: activity.secondaryLabel,
+      secondaryValue: activity.amount.toStringAsFixed(2),
+      secondaryUnit: '\$',
+      merchantName: activity.title,
+      transactionId: activity.txId,
+      dateLabel: activity.dateLabel,
+      isIncoming: activity.isIncoming,
+    );
+    return Navigator.of(context).push(
+      origin == null
+          ? createBankPageRoute<void>(page)
+          : createBankRevealRoute<void>(page, origin: origin),
+    );
+  }
+
+  /// Lands a new transaction on the dashboard: balance ticks, a delta chip
+  /// floats off the orb, the sheen sweeps again and the row slides in.
+  void _commitActivity(_BankActivity activity, {required double delta}) {
+    setState(() {
+      _previousBalance = _balance;
+      _balance += delta;
+      _activities.insert(0, activity);
+      _freshTxId = activity.txId;
+      _lastDelta = delta;
+      _balanceEvent++;
+    });
+    _sheenController.forward(from: 0);
+    HapticFeedback.lightImpact();
+  }
+
+  Future<void> _applyTransaction({
     required _RadialAction action,
     required double amount,
-  }) {
+    Offset? origin,
+  }) async {
     final txNumber = 48300 + _activities.length * 7;
     final liters = (amount / 1.378).round();
     final activity = _BankActivity(
@@ -381,16 +446,14 @@ class _BankHomeScreenState extends State<BankHomeScreen>
       dateLabel: 'Just now',
       txId: '#BK-$txNumber',
       confirmationMessage: action.confirmationMessage,
+      avatarAsset: action.id == 'request' ? 'images/bankapp/pot3.jpg' : null,
     );
 
-    setState(() {
-      _previousBalance = _balance;
-      _balance = action.isIncoming ? _balance + amount : _balance - amount;
-      _activities.insert(0, activity);
-      _menuOpen = false;
-    });
+    setState(() => _menuOpen = false);
     _menuController.reverse();
-    _openReceipt(activity);
+    await _openReceipt(activity, origin: origin);
+    if (!mounted) return;
+    _commitActivity(activity, delta: action.isIncoming ? amount : -amount);
   }
 
   void _handleRadialAction(_RadialAction action) {
@@ -406,6 +469,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     var selectedAmount = action.presets.length > 1
         ? action.presets[1]
         : action.presets.first;
+    var previousAmount = selectedAmount;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -505,8 +569,11 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerRight,
-                            child: Text(
-                              formatBankCurrency(selectedAmount),
+                            child: AnimatedBalanceText(
+                              value: selectedAmount,
+                              beginValue: previousAmount,
+                              hidden: false,
+                              duration: const Duration(milliseconds: 650),
                               style: BankTypography.metricValue,
                             ),
                           ),
@@ -523,8 +590,10 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                     children: action.presets.map((preset) {
                       final isSelected = preset == selectedAmount;
                       return BankPressScale(
-                        onTap: () =>
-                            setSheetState(() => selectedAmount = preset),
+                        onTap: () => setSheetState(() {
+                          previousAmount = selectedAmount;
+                          selectedAmount = preset;
+                        }),
                         child: AnimatedContainer(
                           duration: BankMotion.quick,
                           curve: BankMotion.decelerate,
@@ -561,43 +630,26 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                     }).toList(),
                   ),
                   const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: BankPressScale(
-                      key: ValueKey('confirm-${action.id}'),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _applyTransaction(
-                          action: action,
-                          amount: selectedAmount,
-                        );
-                      },
-                      child: Container(
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: action.isIncoming
-                              ? BankPalette.brand
-                              : BankPalette.ink,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: BankPalette.elevatedShadow(
-                            color: action.isIncoming
-                                ? BankPalette.brand
-                                : BankPalette.ink,
-                            alpha: 0.22,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            action.isIncoming
-                                ? 'Confirm Request'
-                                : 'Confirm ${action.label}',
-                            style: BankTypography.button.copyWith(
-                              color: BankPalette.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  BankMorphButton(
+                    key: ValueKey('confirm-${action.id}'),
+                    label: action.isIncoming
+                        ? 'Confirm Request'
+                        : 'Confirm ${action.label}',
+                    leadingIcon: Icons.lock_rounded,
+                    color: action.isIncoming
+                        ? BankPalette.brand
+                        : BankPalette.ink,
+                    gradient: action.isIncoming
+                        ? null
+                        : BankPalette.heroGradient,
+                    onCompleted: (origin) {
+                      Navigator.of(sheetContext).pop();
+                      _applyTransaction(
+                        action: action,
+                        amount: selectedAmount,
+                        origin: origin,
+                      );
+                    },
                   ),
                 ],
               ),
@@ -675,58 +727,36 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                     }).toList(),
                   ),
                   const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: BankPressScale(
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        setState(() {
-                          _previousBalance = _balance;
-                          _balance += selected;
-                          _activities.insert(
-                            0,
-                            _BankActivity(
-                              title: 'Wallet Deposit',
-                              subtitle: 'Instant ACH transfer',
-                              icon: Icons.account_balance_rounded,
-                              primaryLabel: 'SOURCE',
-                              primaryValue: 'Bank',
-                              primaryUnit: '',
-                              secondaryLabel: 'ADDED',
-                              amount: selected,
-                              isIncoming: true,
-                              dateLabel: 'Just now',
-                              txId: '#BK-${48300 + _activities.length * 7}',
-                              confirmationMessage:
-                                  'Funds were deposited into your wallet.',
-                            ),
-                          );
-                        });
-                        showBankToast(
-                          this.context,
-                          'Added ${formatBankCurrency(selected)} to wallet',
-                        );
-                      },
-                      child: Container(
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: BankPalette.brand,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: BankPalette.elevatedShadow(
-                            color: BankPalette.brand,
-                            alpha: 0.24,
-                          ),
+                  BankMorphButton(
+                    key: const ValueKey('confirm-deposit'),
+                    label: 'Deposit ${formatBankCurrency(selected)}',
+                    leadingIcon: Icons.bolt_rounded,
+                    color: BankPalette.brand,
+                    onCompleted: (_) {
+                      Navigator.of(sheetContext).pop();
+                      _commitActivity(
+                        _BankActivity(
+                          title: 'Wallet Deposit',
+                          subtitle: 'Instant ACH transfer',
+                          icon: Icons.account_balance_rounded,
+                          primaryLabel: 'SOURCE',
+                          primaryValue: 'Bank',
+                          primaryUnit: '',
+                          secondaryLabel: 'ADDED',
+                          amount: selected,
+                          isIncoming: true,
+                          dateLabel: 'Just now',
+                          txId: '#BK-${48300 + _activities.length * 7}',
+                          confirmationMessage:
+                              'Funds were deposited into your wallet.',
                         ),
-                        child: Center(
-                          child: Text(
-                            'Deposit ${formatBankCurrency(selected)}',
-                            style: BankTypography.button.copyWith(
-                              color: BankPalette.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                        delta: selected,
+                      );
+                      showBankToast(
+                        this.context,
+                        'Added ${formatBankCurrency(selected)} to wallet',
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1180,7 +1210,26 @@ class _BankHomeScreenState extends State<BankHomeScreen>
   }
 
   Future<void> _openAllTransactionsSheet() async {
+    const filters = [
+      ('all', 'All'),
+      ('income', 'Income'),
+      ('expenses', 'Expenses'),
+    ];
     var filter = 'all';
+    // +1 when moving to a tab on the right, -1 when moving left.
+    var direction = 1;
+    double? previousTotal;
+
+    List<_BankActivity> itemsFor(String id) => _activities.where((item) {
+      if (id == 'income') return item.isIncoming;
+      if (id == 'expenses') return !item.isIncoming;
+      return true;
+    }).toList();
+
+    double totalFor(String id) => itemsFor(id).fold<double>(
+      0,
+      (sum, item) => sum + (item.isIncoming ? item.amount : -item.amount),
+    );
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1189,31 +1238,37 @@ class _BankHomeScreenState extends State<BankHomeScreen>
       isScrollControlled: true,
       sheetAnimationStyle: _sheetMotion,
       builder: (sheetContext) {
-        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.78;
+        // Fixed height so switching between long and short lists never
+        // makes the sheet jump.
+        final sheetHeight = MediaQuery.sizeOf(sheetContext).height * 0.78;
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            final filtered = _activities.where((item) {
-              if (filter == 'income') return item.isIncoming;
-              if (filter == 'expenses') return !item.isIncoming;
-              return true;
-            }).toList();
+            final filtered = itemsFor(filter);
+            final total = totalFor(filter);
+            final counts = {
+              for (final (id, _) in filters) id: itemsFor(id).length,
+            };
 
-            final filters = const [
-              ('all', 'All'),
-              ('income', 'Income'),
-              ('expenses', 'Expenses'),
-            ];
+            void select(String id) {
+              if (id == filter) return;
+              final from = filters.indexWhere((f) => f.$1 == filter);
+              final to = filters.indexWhere((f) => f.$1 == id);
+              HapticFeedback.selectionClick();
+              setSheetState(() {
+                direction = to > from ? 1 : -1;
+                previousTotal = total;
+                filter = id;
+              });
+            }
 
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
+            return SizedBox(
+              height: sheetHeight,
               child: _BankSheetShell(
-                child: Flexible(
+                child: Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Expanded(
                             child: Text(
@@ -1223,91 +1278,103 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                               style: BankTypography.sheetTitle,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: BankPalette.canvas,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: BankPalette.border),
-                            ),
-                            child: Text(
-                              '${filtered.length} items',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: BankPalette.textSecondary,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
+                          _RollingCountPill(
+                            text: '${filtered.length} items',
+                            direction: direction,
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 8,
-                        children: filters.map((entry) {
-                          final (id, label) = entry;
-                          final active = filter == id;
-                          return BankPressScale(
-                            key: ValueKey('tx-filter-$id'),
-                            onTap: () => setSheetState(() => filter = id),
-                            child: AnimatedContainer(
-                              duration: BankMotion.quick,
-                              curve: BankMotion.decelerate,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? BankPalette.ink
-                                    : BankPalette.canvas,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: active
-                                      ? BankPalette.ink
-                                      : BankPalette.border,
-                                ),
-                              ),
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: active
-                                      ? BankPalette.white
-                                      : BankPalette.textSecondary,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
+                      _FilterSegments(
+                        filters: filters,
+                        active: filter,
+                        counts: counts,
+                        onChanged: select,
                       ),
                       const SizedBox(height: 14),
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) => const Divider(
-                            height: 1,
-                            color: BankPalette.border,
-                            indent: 52,
+                      _FilterTotal(
+                        filter: filter,
+                        total: total,
+                        previousTotal: previousTotal ?? total,
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 420),
+                            reverseDuration: const Duration(milliseconds: 240),
+                            switchInCurve: BankMotion.emphasized,
+                            switchOutCurve: BankMotion.accelerate,
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.topCenter,
+                              children: [...previous, ?current],
+                            ),
+                            transitionBuilder: (child, animation) {
+                              final incoming =
+                                  child.key == ValueKey('tx-list-$filter');
+                              // New list enters from the side you moved
+                              // toward; the old one leaves the other way.
+                              final dx = incoming
+                                  ? 0.22 * direction
+                                  : -0.22 * direction;
+                              // Old list clears out in the first half of its
+                              // exit; the new one fades in after a beat, so
+                              // the two never overlap as a jumble.
+                              final opacity = CurvedAnimation(
+                                parent: animation,
+                                curve: incoming
+                                    ? const Interval(0.25, 1.0)
+                                    : const Interval(0.5, 1.0),
+                              );
+                              return IgnorePointer(
+                                ignoring: !incoming,
+                                child: FadeTransition(
+                                  opacity: opacity,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: Offset(dx, 0),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: filtered.isEmpty
+                                ? _EmptyTransactions(
+                                    key: ValueKey('tx-list-$filter'),
+                                  )
+                                : ListView.separated(
+                                    key: ValueKey('tx-list-$filter'),
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    physics: const BouncingScrollPhysics(),
+                                    itemCount: filtered.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 2),
+                                    itemBuilder: (context, index) {
+                                      final item = filtered[index];
+                                      // Rows cascade in behind the slide.
+                                      return BankEntrance(
+                                        delay: Duration(
+                                          milliseconds:
+                                              150 + 45 * math.min(index, 9),
+                                        ),
+                                        duration: const Duration(
+                                          milliseconds: 460,
+                                        ),
+                                        offsetY: 16,
+                                        child: _ActivityRow(
+                                          activity: item,
+                                          compact: false,
+                                          onTap: (origin) {
+                                            Navigator.of(sheetContext).pop();
+                                            _openReceipt(item, origin: origin);
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  ),
                           ),
-                          itemBuilder: (context, index) {
-                            final item = filtered[index];
-                            return _ActivityRow(
-                              activity: item,
-                              compact: false,
-                              onTap: () {
-                                Navigator.of(sheetContext).pop();
-                                _openReceipt(item);
-                              },
-                            );
-                          },
                         ),
                       ),
                     ],
@@ -1392,7 +1459,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
     const contactAngles = [130.0, 90.0, 50.0];
 
     return AnimatedBuilder(
-      animation: _introController,
+      animation: Listenable.merge([_introController, _sheenController]),
       builder: (context, _) {
         final orbIntro = CurvedAnimation(
           parent: _introController,
@@ -1421,20 +1488,28 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                   height: orbSize,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFFFFFFFF), Color(0xFFF6F9FB)],
-                    ),
+                    gradient: BankPalette.heroOrbGradient,
                     border: Border.all(
-                      color: BankPalette.border.withValues(alpha: 0.9),
+                      color: BankPalette.white.withValues(alpha: 0.08),
                       width: 1.2,
                     ),
-                    boxShadow: BankPalette.cardShadow(
-                      blur: 36,
-                      offsetY: 16,
-                      alpha: 0.075,
-                    ),
+                    boxShadow: [
+                      // Teal under-glow lifts the orb off the light canvas.
+                      BoxShadow(
+                        color: BankPalette.brand.withValues(
+                          alpha: 0.28 * orbIntro,
+                        ),
+                        blurRadius: 44,
+                        spreadRadius: -6,
+                        offset: const Offset(0, 16),
+                      ),
+                      BoxShadow(
+                        color: BankPalette.midnight.withValues(alpha: 0.22),
+                        blurRadius: 24,
+                        spreadRadius: -8,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: Column(
@@ -1446,13 +1521,15 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
+                            Text(
                               'Wallet Balance',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
-                                color: BankPalette.textMuted,
-                                letterSpacing: 0.15,
+                                color: BankPalette.white.withValues(
+                                  alpha: 0.62,
+                                ),
+                                letterSpacing: 0.2,
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -1466,7 +1543,9 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                                       ? Icons.visibility_off_outlined
                                       : Icons.visibility_outlined,
                                   size: 15,
-                                  color: BankPalette.textSubtle,
+                                  color: BankPalette.white.withValues(
+                                    alpha: 0.5,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1483,7 +1562,9 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                             value: _balance,
                             beginValue: _previousBalance,
                             hidden: _hideBalance,
-                            style: BankTypography.displayBalance,
+                            style: BankTypography.displayBalance.copyWith(
+                              color: BankPalette.white,
+                            ),
                           ),
                         ),
                       ),
@@ -1496,9 +1577,15 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: BankPalette.successSurface,
+                            color: BankPalette.brandBright.withValues(
+                              alpha: 0.14,
+                            ),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: BankPalette.brandBorder),
+                            border: Border.all(
+                              color: BankPalette.brandBright.withValues(
+                                alpha: 0.35,
+                              ),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1506,7 +1593,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                               const Icon(
                                 Icons.north_east_rounded,
                                 size: 12,
-                                color: BankPalette.success,
+                                color: BankPalette.brandBright,
                               ),
                               const SizedBox(width: 3),
                               Text(
@@ -1514,7 +1601,7 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: BankPalette.brandDark,
+                                  color: BankPalette.brandTint,
                                   fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
@@ -1523,14 +1610,14 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const FittedBox(
+                      FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
                           'Notification',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: BankPalette.textSubtle,
+                            color: BankPalette.white.withValues(alpha: 0.42),
                             letterSpacing: 0.35,
                           ),
                         ),
@@ -1540,6 +1627,49 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                   ),
                 ),
               ),
+              // One-shot light sweep (on launch and after every balance change).
+              IgnorePointer(
+                child: Transform.scale(
+                  scale: orbScale,
+                  child: CustomPaint(
+                    size: Size(orbSize, orbSize),
+                    painter: OrbSheenPainter(
+                      progress: BankMotion.reveal.transform(
+                        _sheenController.value,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Sonar pulse + floating delta chip whenever money moves.
+              if (_lastDelta != null) ...[
+                IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('orb-pulse-$_balanceEvent'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 1400),
+                    builder: (context, t, _) => CustomPaint(
+                      size: Size(orbSize + 80, orbSize + 80),
+                      painter: ConfirmationPulsePainter(
+                        progress: t >= 1 ? 0 : t,
+                        orbRadius: orbSize / 2,
+                        color: _lastDelta! >= 0
+                            ? BankPalette.brandBright
+                            : BankPalette.midnightSoft,
+                      ),
+                    ),
+                  ),
+                ),
+                IgnorePointer(
+                  child: Transform.translate(
+                    offset: Offset(0, -orbSize * 0.2),
+                    child: BankDeltaChip(
+                      key: ValueKey('delta-$_balanceEvent'),
+                      amount: _lastDelta!,
+                    ),
+                  ),
+                ),
+              ],
               for (var i = 0; i < _contacts.length; i++)
                 _buildArcContactAvatar(
                   contact: _contacts[i],
@@ -1632,60 +1762,89 @@ class _BankHomeScreenState extends State<BankHomeScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
+            padding: const EdgeInsets.fromLTRB(4, 0, 0, 10),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'RECENT ACTIVITY',
-                      style: BankTypography.microLabel,
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: BankPalette.canvasAlt,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '${_activities.length}',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: BankPalette.textSecondary,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'RECENT ACTIVITY',
+                            style: BankTypography.microLabel,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      AnimatedSwitcher(
+                        duration: BankMotion.standard,
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                              scale: CurvedAnimation(
+                                parent: animation,
+                                curve: BankMotion.pop,
+                              ),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            ),
+                        child: Container(
+                          key: ValueKey(_activities.length),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BankPalette.ink,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${_activities.length}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: BankPalette.white,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 12),
                 BankPressScale(
                   key: const ValueKey('bank-see-all'),
                   onTap: _openAllTransactionsSheet,
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'See all',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+                    decoration: BoxDecoration(
+                      color: BankPalette.brandSurface,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'See all',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: BankPalette.brand,
+                          ),
+                        ),
+                        SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 14,
                           color: BankPalette.brand,
                         ),
-                      ),
-                      SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: BankPalette.brand,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1696,38 +1855,53 @@ class _BankHomeScreenState extends State<BankHomeScreen>
               key: const ValueKey('bank-activity-list-card'),
               decoration: BoxDecoration(
                 color: BankPalette.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: BankPalette.border),
+                borderRadius: BorderRadius.circular(24),
                 boxShadow: BankPalette.cardShadow(
-                  blur: 18,
-                  offsetY: 6,
-                  alpha: 0.04,
+                  blur: 28,
+                  offsetY: 10,
+                  alpha: 0.06,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(17),
-                child: Material(
-                  color: Colors.transparent,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
+                borderRadius: BorderRadius.circular(24),
+                // Rows dissolve into the bottom edge instead of being chopped
+                // off under the quick-action button.
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    // Fully clear by the time rows reach the floating + button.
+                    colors: const [
+                      Colors.black,
+                      Colors.black,
+                      Colors.transparent,
+                      Colors.transparent,
+                    ],
+                    stops: [0, 1 - 132 / rect.height, 1 - 58 / rect.height, 1],
+                  ).createShader(rect),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 92),
                     physics: const BouncingScrollPhysics(),
                     itemCount: _activities.length,
-                    separatorBuilder: (_, _) => const Divider(
-                      height: 1,
-                      color: BankPalette.border,
-                      indent: 62,
-                      endIndent: 14,
-                    ),
                     itemBuilder: (context, index) {
                       final activity = _activities[index];
-                      return _ActivityRow(
+                      Widget row = _ActivityRow(
                         key: index == 0
                             ? const ValueKey('bank-latest-activity')
                             : ValueKey('bank-activity-$index'),
                         activity: activity,
                         compact: true,
-                        onTap: () => _openReceipt(activity),
+                        onTap: (origin) =>
+                            _openReceipt(activity, origin: origin),
                       );
+                      if (activity.txId == _freshTxId) {
+                        row = _FreshRowHighlight(
+                          key: ValueKey('fresh-${activity.txId}'),
+                          child: row,
+                        );
+                      }
+                      return _staggeredRow(row, index);
                     },
                   ),
                 ),
@@ -1780,6 +1954,23 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                       arcRadius: arcRadius,
                       buttonSize: buttonSize,
                     ),
+                  // Ripple that rings out of the toggle as the menu blooms.
+                  if (_menuOpen)
+                    Positioned(
+                      left: centerX - 90,
+                      top: centerY - 90,
+                      width: 180,
+                      height: 180,
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: ConfirmationPulsePainter(
+                            progress: menuValue >= 1 ? 0 : menuValue,
+                            orbRadius: toggleSize / 2,
+                            color: BankPalette.brandBright,
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: centerX - toggleSize / 2,
                     top: centerY - toggleSize / 2,
@@ -1794,9 +1985,8 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                         width: toggleSize,
                         height: toggleSize,
                         decoration: BoxDecoration(
-                          color: _menuOpen
-                              ? BankPalette.white
-                              : BankPalette.ink,
+                          color: _menuOpen ? BankPalette.white : null,
+                          gradient: _menuOpen ? null : BankPalette.heroGradient,
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: _menuOpen
@@ -1965,8 +2155,8 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                       )
                       .clamp(184.0, 232.0);
                   final orbToListGap = constraints.maxHeight >= 780
-                      ? 38.0
-                      : 20.0;
+                      ? 26.0
+                      : 14.0;
                   final arcRadius = math
                       .min(constraints.maxWidth * 0.34, 128.0)
                       .clamp(104.0, 128.0);
@@ -1982,30 +2172,62 @@ class _BankHomeScreenState extends State<BankHomeScreen>
                           SizedBox(height: orbToListGap),
                           Expanded(
                             child: _reveal(
-                              _buildActivitySection(),
+                              // The list gently recedes while the menu is
+                              // open so it reads as one calm surface behind
+                              // the actions.
+                              AnimatedBuilder(
+                                animation: _menuController,
+                                child: _buildActivitySection(),
+                                builder: (context, child) {
+                                  final t = BankMotion.decelerate.transform(
+                                    _menuController.value.clamp(0.0, 1.0),
+                                  );
+                                  return Opacity(
+                                    opacity: 1.0 - 0.18 * t,
+                                    child: Transform.scale(
+                                      scale: 1.0 - 0.035 * t,
+                                      alignment: Alignment.topCenter,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                              ),
                               0.26,
                               0.76,
                               dy: 0.1,
                             ),
                           ),
-                          const SizedBox(height: 70),
+                          const SizedBox(height: 10),
                         ],
                       ),
 
-                      // Translucent scrim over orb & list while radial menu is open.
+                      // Bottom-anchored progressive blur: strongest behind the
+                      // radial menu and fading out as it rises up the screen.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: constraints.maxHeight * 0.62,
+                        child: IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: _menuController,
+                            builder: (context, _) => _BottomProgressiveBlur(
+                              progress: BankMotion.decelerate.transform(
+                                _menuController.value.clamp(0.0, 1.0),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Tap anywhere outside the actions to close the menu.
                       Positioned.fill(
                         child: IgnorePointer(
                           ignoring: !_menuOpen,
                           child: GestureDetector(
+                            key: const ValueKey('bank-menu-dismiss'),
                             behavior: HitTestBehavior.opaque,
                             onTap: _closeMenuIfOpen,
-                            child: AnimatedOpacity(
-                              duration: BankMotion.quick,
-                              opacity: _menuOpen ? 1.0 : 0.0,
-                              child: ColoredBox(
-                                color: BankPalette.ink.withValues(alpha: 0.16),
-                              ),
-                            ),
                           ),
                         ),
                       ),
@@ -2044,110 +2266,629 @@ class _ActivityRow extends StatelessWidget {
 
   final _BankActivity activity;
   final bool compact;
-  final VoidCallback onTap;
+
+  /// Called with the row's global centre, used as the reveal origin.
+  final ValueChanged<Offset> onTap;
+
+  /// "Today · 2:45 PM" → "2:45 PM", "Yesterday · …" → "Yesterday",
+  /// "Dec 19 · 9:12 AM" → "Dec 19". The full label lives on the receipt.
+  static String shortTime(String label) {
+    final parts = label.split(' · ');
+    if (parts.length < 2) return label;
+    return parts.first == 'Today' ? parts[1] : parts.first;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 4,
-          vertical: compact ? 6 : 12,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: compact ? 32 : 40,
-              height: compact ? 32 : 40,
-              decoration: BoxDecoration(
-                color: activity.isIncoming
-                    ? BankPalette.successSurface
-                    : BankPalette.canvas,
-                borderRadius: BorderRadius.circular(compact ? 9 : 12),
-                border: Border.all(
-                  color: activity.isIncoming
-                      ? BankPalette.brandBorder
-                      : BankPalette.border,
-                ),
-              ),
-              child: Icon(
-                activity.icon,
-                color: activity.isIncoming
-                    ? BankPalette.success
-                    : BankPalette.ink,
-                size: compact ? 16 : 19,
-              ),
+    final accent = _accentFor(activity);
+    final tile = compact ? 38.0 : 42.0;
+    final amount = formatBankCurrency(
+      activity.isIncoming ? activity.amount : -activity.amount,
+      includeSign: true,
+    ).replaceFirst('-', '\u2212'); // true minus sign, aligns with "+"
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 0, vertical: 1),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          splashColor: accent.surface,
+          highlightColor: accent.surface.withValues(alpha: 0.6),
+          onTap: () {
+            final box = context.findRenderObject() as RenderBox?;
+            onTap(
+              box == null
+                  ? Offset.zero
+                  : box.localToGlobal(box.size.center(Offset.zero)),
+            );
+          },
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 8 : 6,
+              vertical: compact ? 8 : 9,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    activity.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BankTypography.titleMedium.copyWith(
-                      fontSize: compact ? 13 : 14,
-                      height: 1.18,
-                    ),
-                  ),
-                  Text(
-                    activity.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BankTypography.caption.copyWith(
-                      fontSize: compact ? 11 : 11.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
+            child: Row(
               children: [
-                Text(
-                  formatBankCurrency(
-                    activity.isIncoming ? activity.amount : -activity.amount,
-                    includeSign: true,
-                  ),
-                  style: BankTypography.bodyMedium.copyWith(
-                    fontSize: compact ? 12.5 : 13.5,
-                    height: 1.18,
-                    fontWeight: FontWeight.w700,
-                    color: activity.isIncoming
-                        ? BankPalette.success
-                        : BankPalette.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                _ActivityLeading(
+                  activity: activity,
+                  size: tile,
+                  color: accent.color,
+                  surface: accent.surface,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        activity.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          height: 1.25,
+                          fontWeight: FontWeight.w600,
+                          color: BankPalette.ink,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        activity.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.25,
+                          fontWeight: FontWeight.w500,
+                          color: BankPalette.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  activity.dateLabel,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    height: 1.2,
-                    color: BankPalette.textSubtle,
-                    fontWeight: FontWeight.w500,
-                  ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      amount,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.25,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: activity.isIncoming
+                            ? BankPalette.success
+                            : BankPalette.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      compact
+                          ? shortTime(activity.dateLabel)
+                          : activity.dateLabel,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.25,
+                        fontWeight: FontWeight.w500,
+                        color: BankPalette.textSubtle,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            if (compact) ...[
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: BankPalette.textSubtle,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Leading visual: a contact photo for people, otherwise a tinted icon tile.
+/// People get a tiny direction badge so money in/out reads at a glance.
+class _ActivityLeading extends StatelessWidget {
+  const _ActivityLeading({
+    required this.activity,
+    required this.size,
+    required this.color,
+    required this.surface,
+  });
+
+  final _BankActivity activity;
+  final double size;
+  final Color color;
+  final Color surface;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = activity.avatarAsset;
+    if (avatar == null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: Icon(activity.icon, color: color, size: size * 0.47),
+      );
+    }
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.32),
+            child: Image.asset(
+              avatar,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          ),
+          Positioned(
+            right: -3,
+            bottom: -3,
+            child: Container(
+              width: 17,
+              height: 17,
+              decoration: BoxDecoration(
+                color: activity.isIncoming
+                    ? BankPalette.success
+                    : BankPalette.ink,
+                shape: BoxShape.circle,
+                border: Border.all(color: BankPalette.white, width: 2),
+              ),
+              child: Icon(
+                activity.isIncoming
+                    ? Icons.south_west_rounded
+                    : Icons.north_east_rounded,
+                size: 9,
+                color: BankPalette.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Frosted blur that is heaviest at the bottom edge and fades to nothing
+/// toward the top, so the content above the radial menu stays readable.
+///
+/// Built from nested layers that all start at the bottom edge and reach
+/// progressively higher. Each layer adds a light blur on top of the ones
+/// below it, so the blur builds up smoothly toward the bottom with no hard
+/// seams slicing through the content (as side-by-side strips would).
+class _BottomProgressiveBlur extends StatelessWidget {
+  const _BottomProgressiveBlur({required this.progress});
+
+  /// 0 = menu closed (no blur), 1 = menu fully open.
+  final double progress;
+
+  static const int _layers = 7;
+
+  @override
+  Widget build(BuildContext context) {
+    if (progress <= 0.001) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fullHeight = constraints.maxHeight;
+
+        return Stack(
+          children: [
+            for (var i = 0; i < _layers; i++)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                // Layer 0 is the shortest; the last layer reaches the top.
+                height: fullHeight * (i + 1) / _layers,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(
+                      sigmaX: _sigmaFor(i),
+                      sigmaY: _sigmaFor(i),
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            // Soft frosted tint that also fades upward, lifting the menu
+            // buttons off the blurred content.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      BankPalette.canvas.withValues(alpha: 0.78 * progress),
+                      BankPalette.canvas.withValues(alpha: 0.42 * progress),
+                      BankPalette.canvas.withValues(alpha: 0.0),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  double _sigmaFor(int layer) {
+    // Short (bottom) layers blur more; the tallest layer only adds a whisper,
+    // so the top edge of the blur zone melts into the sharp content above.
+    final t = 1.0 - layer / _layers; // 1.0 … ~0.14
+    return (1.2 + 6.0 * t) * progress;
+  }
+}
+
+/// Category colour for a transaction's icon chip.
+({Color color, Color surface}) _accentFor(_BankActivity activity) {
+  if (activity.isIncoming) {
+    return (color: BankPalette.success, surface: BankPalette.successSurface);
+  }
+  final icon = activity.icon;
+  if (icon == Icons.local_gas_station_rounded) {
+    return (color: BankPalette.amber, surface: BankPalette.amberSurface);
+  }
+  if (icon == Icons.receipt_long_rounded) {
+    return (color: BankPalette.indigo, surface: BankPalette.indigoSurface);
+  }
+  if (icon == Icons.local_cafe_rounded) {
+    return (color: BankPalette.rose, surface: BankPalette.roseSurface);
+  }
+  if (icon == Icons.shopping_bag_rounded) {
+    return (color: BankPalette.violet, surface: BankPalette.violetSurface);
+  }
+  if (icon == Icons.flight_takeoff_rounded || icon == Icons.cloud_outlined) {
+    return (color: BankPalette.sky, surface: BankPalette.skySurface);
+  }
+  return (color: BankPalette.ink, surface: BankPalette.canvas);
+}
+
+/// A just-added row expands open, then glows teal and settles to normal.
+class _FreshRowHighlight extends StatelessWidget {
+  const _FreshRowHighlight({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 2200),
+      child: child,
+      builder: (context, t, child) {
+        final open = BankMotion.emphasized.transform(
+          (t / 0.28).clamp(0.0, 1.0),
+        );
+        final glow =
+            1 -
+            BankMotion.decelerate.transform(((t - 0.3) / 0.7).clamp(0.0, 1.0));
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: open,
+            child: Opacity(
+              opacity: open,
+              child: Stack(
+                children: [
+                  // Rounded teal glow that sits behind the row and fades out.
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: BankPalette.brandTint.withValues(
+                            alpha: 0.7 * glow,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: BankPalette.brandBorder.withValues(
+                              alpha: glow,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  child!,
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Segmented filter with a dark pill that glides to the selected tab.
+class _FilterSegments extends StatelessWidget {
+  const _FilterSegments({
+    required this.filters,
+    required this.active,
+    required this.counts,
+    required this.onChanged,
+  });
+
+  final List<(String, String)> filters;
+  final String active;
+  final Map<String, int> counts;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeIndex = filters.indexWhere((f) => f.$1 == active);
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: BankPalette.canvas,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: BankPalette.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segment = constraints.maxWidth / filters.length;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 420),
+                curve: BankMotion.emphasized,
+                left: segment * activeIndex,
+                top: 0,
+                bottom: 0,
+                width: segment,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: BankPalette.heroGradient,
+                    borderRadius: BorderRadius.circular(11),
+                    boxShadow: BankPalette.elevatedShadow(
+                      alpha: 0.22,
+                      blur: 14,
+                      offsetY: 5,
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (final (id, label) in filters)
+                    Expanded(
+                      child: BankPressScale(
+                        key: ValueKey('tx-filter-$id'),
+                        scaleDown: 0.95,
+                        onTap: () => onChanged(id),
+                        child: Center(
+                          child: _SegmentLabel(
+                            label: label,
+                            count: counts[id] ?? 0,
+                            selected: id == active,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel({
+    required this.label,
+    required this.count,
+    required this.selected,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    // Colours cross-fade as the pill slides underneath.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: selected ? 1 : 0),
+      duration: const Duration(milliseconds: 320),
+      curve: BankMotion.decelerate,
+      builder: (context, t, _) {
+        final text = Color.lerp(
+          BankPalette.textSecondary,
+          BankPalette.white,
+          t,
+        )!;
+        final badge = Color.lerp(
+          BankPalette.white,
+          BankPalette.white.withValues(alpha: 0.16),
+          t,
+        )!;
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: text,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: badge,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: text.withValues(alpha: 0.85),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "10 items" pill whose text rolls vertically like an odometer.
+class _RollingCountPill extends StatelessWidget {
+  const _RollingCountPill({required this.text, required this.direction});
+
+  final String text;
+  final int direction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: BankPalette.canvas,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: BankPalette.border),
+      ),
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 360),
+          switchInCurve: BankMotion.emphasized,
+          switchOutCurve: BankMotion.accelerate,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.center,
+            children: [...previous, ?current],
+          ),
+          transitionBuilder: (child, animation) {
+            final incoming = child.key == ValueKey(text);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(0, (incoming ? 0.9 : -0.9) * direction),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
+          child: Text(
+            text,
+            key: ValueKey(text),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: BankPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Summary for the active tab — the amount counts to its new value.
+class _FilterTotal extends StatelessWidget {
+  const _FilterTotal({
+    required this.filter,
+    required this.total,
+    required this.previousTotal,
+  });
+
+  final String filter;
+  final double total;
+  final double previousTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (filter) {
+      'income' => 'TOTAL RECEIVED',
+      'expenses' => 'TOTAL SPENT',
+      _ => 'NET FLOW',
+    };
+    final color = total >= 0 ? BankPalette.success : BankPalette.ink;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: BankMotion.standard,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...previous, ?current],
+              ),
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              child: Text(
+                label,
+                key: ValueKey(label),
+                style: BankTypography.microLabel,
+              ),
+            ),
+          ),
+          TweenAnimationBuilder<double>(
+            key: ValueKey('total-$filter'),
+            tween: Tween(begin: previousTotal, end: total),
+            duration: const Duration(milliseconds: 700),
+            curve: BankMotion.decelerate,
+            builder: (context, value, _) => Text(
+              formatBankCurrency(
+                value,
+                includeSign: true,
+              ).replaceFirst('-', '\u2212'),
+              style: BankTypography.metricValue.copyWith(
+                fontSize: 20,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyTransactions extends StatelessWidget {
+  const _EmptyTransactions({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Text('No transactions yet', style: BankTypography.caption),
     );
   }
 }
@@ -2189,6 +2930,24 @@ class _BankSheetShell extends StatelessWidget {
 
   final Widget child;
 
+  /// Wraps content in the entrance motion while keeping any Flexible/Expanded
+  /// as the direct child of the sheet's Column.
+  static Widget _entrance(Widget content) {
+    Widget animate(Widget c) => BankEntrance(
+      delay: const Duration(milliseconds: 120),
+      offsetY: 22,
+      child: c,
+    );
+    if (content is Flexible) {
+      return Flexible(
+        flex: content.flex,
+        fit: content.fit,
+        child: animate(content.child),
+      );
+    }
+    return animate(content);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -2220,7 +2979,8 @@ class _BankSheetShell extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
-              child,
+              // Content lifts in just behind the sheet's own slide-up.
+              _entrance(child),
             ],
           ),
         ),
@@ -2263,8 +3023,11 @@ class _BankActivity {
     required this.dateLabel,
     required this.txId,
     required this.confirmationMessage,
+    this.avatarAsset,
   });
 
+  /// Contact photo for person-to-person transfers.
+  final String? avatarAsset;
   final String title;
   final String subtitle;
   final IconData icon;
