@@ -2,9 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'doctor_detail.dart';
+import 'doctor_profiles.dart';
 
 class DoctorSearchScreen extends StatefulWidget {
-  const DoctorSearchScreen({super.key});
+  const DoctorSearchScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
 
   @override
   State<DoctorSearchScreen> createState() => _DoctorSearchScreenState();
@@ -16,47 +19,15 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
   static const _ink = Color(0xff172033);
   static const _muted = Color(0xff697386);
 
-  final _controller = TextEditingController();
-  final _doctors = const [
-    _SearchDoctor(
-      'Dr. Amelia Wilson',
-      'Cardiologist',
-      'Mayo Clinic',
-      '4.9',
-      '12 years',
-      'images/doctorappimages/doctor2.png',
-    ),
-    _SearchDoctor(
-      'Dr. Benjamin Scott',
-      'Neurologist',
-      'Bellevue Hospital',
-      '4.8',
-      '10 years',
-      'images/doctorappimages/doctor1.png',
-    ),
-    _SearchDoctor(
-      'Dr. Lucas Martin',
-      'Pediatrician',
-      'ACMH Hospital',
-      '4.7',
-      '8 years',
-      'images/doctorappimages/doctor.png',
-    ),
-    _SearchDoctor(
-      'Dr. Sophia Chen',
-      'Pulmonologist',
-      'Mayo Clinic',
-      '4.8',
-      '9 years',
-      'images/doctorappimages/doctor1.png',
-    ),
-  ];
+  late final TextEditingController _controller;
+  final _doctors = doctorProfiles;
 
   late final AnimationController _entryController;
 
   @override
   void initState() {
     super.initState();
+    _controller = TextEditingController(text: widget.initialQuery);
     _controller.addListener(_onQueryChanged);
     _entryController = AnimationController(
       vsync: this,
@@ -76,9 +47,11 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
   void _onQueryChanged() => setState(() {});
 
   Widget _reveal(Widget child, double begin, double end) {
+    final safeBegin = begin.clamp(0.0, 0.98).toDouble();
+    final safeEnd = end.clamp(safeBegin + 0.02, 1.0).toDouble();
     final animation = CurvedAnimation(
       parent: _entryController,
-      curve: Interval(begin, end, curve: Curves.easeOutCubic),
+      curve: Interval(safeBegin, safeEnd, curve: Curves.easeOutCubic),
     );
     return FadeTransition(
       opacity: animation,
@@ -100,13 +73,15 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
       'neurology' => 'neurologist',
       'pediatrics' => 'pediatrician',
       'pulmonology' => 'pulmonologist',
+      'dentistry' => 'dentist',
       _ => query,
     };
     final results = _doctors.where((doctor) {
       return query.isEmpty ||
           doctor.name.toLowerCase().contains(query) ||
           doctor.specialty.toLowerCase().contains(specialtyQuery) ||
-          doctor.hospital.toLowerCase().contains(query);
+          doctor.clinic.toLowerCase().contains(query) ||
+          doctor.location.toLowerCase().contains(query);
     }).toList();
 
     return Scaffold(
@@ -120,6 +95,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                 controller: _controller,
                 entryController: _entryController,
                 onBack: () => Navigator.pop(context),
+                onFilterTap: _showSpecialtyFilters,
               ),
             ),
             if (query.isEmpty) ...[
@@ -144,7 +120,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                       _SpecialtyTile(
                         title: 'Heart',
                         specialty: 'Cardiology',
-                        count: '12 specialists',
+                        count: '1 sample profile',
                         icon: CupertinoIcons.heart_fill,
                         color: const Color(0xffEE6B79),
                         surface: const Color(0xffffebee),
@@ -157,7 +133,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                       _SpecialtyTile(
                         title: 'Brain',
                         specialty: 'Neurology',
-                        count: '10 specialists',
+                        count: '1 sample profile',
                         icon: CupertinoIcons.waveform_path_ecg,
                         color: const Color(0xff8368E8),
                         surface: const Color(0xfff0edff),
@@ -170,7 +146,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                       _SpecialtyTile(
                         title: 'Children',
                         specialty: 'Pediatrics',
-                        count: '15 specialists',
+                        count: '1 sample profile',
                         icon: CupertinoIcons.person_2_fill,
                         color: const Color(0xff25A98A),
                         surface: const Color(0xffe6f7f2),
@@ -183,7 +159,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                       _SpecialtyTile(
                         title: 'Lungs',
                         specialty: 'Pulmonology',
-                        count: '6 specialists',
+                        count: '1 sample profile',
                         icon: CupertinoIcons.wind,
                         color: const Color(0xff4299D1),
                         surface: const Color(0xffe8f5fc),
@@ -206,8 +182,8 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                 sliver: SliverToBoxAdapter(
                   child: _reveal(
                     const _SectionHeading(
-                      title: 'Doctors you may like',
-                      subtitle: 'Trusted care, close to you',
+                      title: 'Public profile samples',
+                      subtitle: 'Sourced from provider directories',
                     ),
                     0.35,
                     0.72,
@@ -223,7 +199,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                     children: [
                       const _SectionHeading(
                         title: 'Search results',
-                        subtitle: 'The right care is closer than you think',
+                        subtitle: 'Matching public directory samples',
                       ),
                       Text(
                         '${results.length}',
@@ -277,45 +253,73 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final doctor = results[index];
-                    return _reveal(
-                      _SearchDoctorCard(
-                        doctor: doctor,
-                        onTap: () => Navigator.push(
-                          context,
-                          PageRouteBuilder<void>(
-                            transitionDuration: const Duration(
-                              milliseconds: 650,
-                            ),
-                            pageBuilder: (_, _, _) => DoctorDetail(
-                              name: doctor.name,
-                              specialty: doctor.specialty,
-                              hospital: doctor.hospital,
-                              image: doctor.image,
-                              rating: doctor.rating,
-                              experience: doctor.experience,
-                            ),
-                            transitionsBuilder:
-                                (_, animation, secondaryAnimation, child) {
-                                  final curve = CurvedAnimation(
-                                    parent: animation,
-                                    curve: Curves.easeOutCubic,
-                                  );
-                                  return FadeTransition(
-                                    opacity: curve,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0.06, 0),
-                                        end: Offset.zero,
-                                      ).animate(curve),
-                                      child: child,
-                                    ),
-                                  );
-                                },
+                    return AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final curve = CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        );
+                        return FadeTransition(
+                          opacity: curve,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.04),
+                              end: Offset.zero,
+                            ).animate(curve),
+                            child: child,
                           ),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey('$query-${doctor.name}'),
+                        child: _reveal(
+                          _SearchDoctorCard(
+                            doctor: doctor,
+                            onTap: () => Navigator.push(
+                              context,
+                              PageRouteBuilder<void>(
+                                transitionDuration: const Duration(
+                                  milliseconds: 650,
+                                ),
+                                pageBuilder: (_, _, _) => DoctorDetail(
+                                  name: doctor.name,
+                                  specialty: doctor.specialty,
+                                  hospital: doctor.clinic,
+                                  image: doctor.imageAsset,
+                                  rating: '',
+                                  experience: '',
+                                  location: doctor.location,
+                                  focus: doctor.focus,
+                                  profileUrl: doctor.sourceUrl,
+                                  accent: doctor.accent,
+                                ),
+                                transitionsBuilder:
+                                    (_, animation, secondaryAnimation, child) {
+                                      final curve = CurvedAnimation(
+                                        parent: animation,
+                                        curve: Curves.easeOutCubic,
+                                      );
+                                      return FadeTransition(
+                                        opacity: curve,
+                                        child: SlideTransition(
+                                          position: Tween<Offset>(
+                                            begin: const Offset(0.06, 0),
+                                            end: Offset.zero,
+                                          ).animate(curve),
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                              ),
+                            ),
+                          ),
+                          0.42 + index * 0.12,
+                          0.78 + index * 0.07,
                         ),
                       ),
-                      0.42 + index * 0.12,
-                      0.78 + index * 0.07,
                     );
                   },
                 ),
@@ -331,6 +335,19 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen>
       ..text = value
       ..selection = TextSelection.collapsed(offset: value.length);
   }
+
+  Future<void> _showSpecialtyFilters() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final specialty = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => const _SpecialtyFilterSheet(),
+    );
+    if (specialty != null && mounted) {
+      _setQuery(specialty);
+    }
+  }
 }
 
 class _SearchHero extends StatelessWidget {
@@ -338,11 +355,13 @@ class _SearchHero extends StatelessWidget {
     required this.controller,
     required this.entryController,
     required this.onBack,
+    required this.onFilterTap,
   });
 
   final TextEditingController controller;
   final AnimationController entryController;
   final VoidCallback onBack;
+  final VoidCallback onFilterTap;
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +474,7 @@ class _SearchHero extends StatelessWidget {
           Positioned(
             right: 22,
             bottom: 166,
-            child: _FloatingRating(animation: doctorMotion),
+            child: _DirectoryBadge(animation: doctorMotion),
           ),
           Positioned(
             left: 20,
@@ -482,23 +501,41 @@ class _SearchHero extends StatelessWidget {
                       CupertinoIcons.search,
                       color: Color(0xff3677E8),
                     ),
-                    suffixIcon: controller.text.isEmpty
-                        ? Container(
-                            margin: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: const Color(0xff3677E8),
-                              borderRadius: BorderRadius.circular(13),
+                    suffixIcon: SizedBox(
+                      width: controller.text.isEmpty ? 60 : 108,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (controller.text.isNotEmpty)
+                            IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: controller.clear,
+                              icon: const Icon(CupertinoIcons.xmark),
                             ),
-                            child: const Icon(
-                              CupertinoIcons.slider_horizontal_3,
-                              color: Colors.white,
-                              size: 20,
+                          Padding(
+                            padding: const EdgeInsets.only(right: 7),
+                            child: IconButton.filled(
+                              tooltip: 'Filter by specialty',
+                              onPressed: onFilterTap,
+                              style: IconButton.styleFrom(
+                                backgroundColor: const Color(0xff3677E8),
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(38, 38),
+                                maximumSize: const Size(38, 38),
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              icon: const Icon(
+                                CupertinoIcons.slider_horizontal_3,
+                                size: 18,
+                              ),
                             ),
-                          )
-                        : IconButton(
-                            onPressed: controller.clear,
-                            icon: const Icon(CupertinoIcons.xmark),
                           ),
+                        ],
+                      ),
+                    ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 19),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(19),
@@ -510,6 +547,145 @@ class _SearchHero extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SpecialtyFilterSheet extends StatelessWidget {
+  const _SpecialtyFilterSheet();
+
+  static const _filters = [
+    ('All doctors', CupertinoIcons.person_2_fill, Color(0xff3677E8)),
+    ('Cardiology', CupertinoIcons.heart_fill, Color(0xffE66A78)),
+    ('Neurology', CupertinoIcons.waveform_path_ecg, Color(0xff8368E8)),
+    ('Pediatrics', CupertinoIcons.person_2_fill, Color(0xff25A98A)),
+    ('Pulmonology', CupertinoIcons.wind, Color(0xff4299D1)),
+    ('Dentistry', CupertinoIcons.plus_app, Color(0xffE69A4F)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x220F1B31),
+              blurRadius: 28,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xffDDE3EC),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Find a specialist',
+                          style: TextStyle(
+                            color: Color(0xff172033),
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Choose a care category to explore.',
+                          style: TextStyle(
+                            color: Color(0xff7B8493),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    CupertinoIcons.slider_horizontal_3,
+                    color: Color(0xff3677E8),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (final filter in _filters)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Material(
+                    color: const Color(0xffF7F9FC),
+                    borderRadius: BorderRadius.circular(15),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(15),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pop(filter.$1 == 'All doctors' ? '' : filter.$1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: filter.$3.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                filter.$2,
+                                color: filter.$3,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                filter.$1,
+                                style: const TextStyle(
+                                  color: Color(0xff172033),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              CupertinoIcons.chevron_right,
+                              color: Color(0xff98A2B3),
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -571,8 +747,8 @@ class _HeroCopy extends StatelessWidget {
   }
 }
 
-class _FloatingRating extends StatelessWidget {
-  const _FloatingRating({required this.animation});
+class _DirectoryBadge extends StatelessWidget {
+  const _DirectoryBadge({required this.animation});
 
   final Animation<double> animation;
 
@@ -599,13 +775,13 @@ class _FloatingRating extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                CupertinoIcons.star_fill,
-                color: Color(0xffF5B640),
+                CupertinoIcons.doc_text_fill,
+                color: Color(0xff3677E8),
                 size: 17,
               ),
               SizedBox(width: 4),
               Text(
-                '4.9',
+                'PUBLIC',
                 style: TextStyle(
                   color: Color(0xff172033),
                   fontSize: 12,
@@ -614,7 +790,7 @@ class _FloatingRating extends StatelessWidget {
               ),
               SizedBox(width: 5),
               Text(
-                'top rated',
+                'directory',
                 style: TextStyle(color: Color(0xff697386), fontSize: 10),
               ),
             ],
@@ -757,28 +933,10 @@ class _SpecialtyTile extends StatelessWidget {
   }
 }
 
-class _SearchDoctor {
-  const _SearchDoctor(
-    this.name,
-    this.specialty,
-    this.hospital,
-    this.rating,
-    this.experience,
-    this.image,
-  );
-
-  final String name;
-  final String specialty;
-  final String hospital;
-  final String rating;
-  final String experience;
-  final String image;
-}
-
 class _SearchDoctorCard extends StatelessWidget {
   const _SearchDoctorCard({required this.doctor, required this.onTap});
 
-  final _SearchDoctor doctor;
+  final DoctorProfile doctor;
   final VoidCallback onTap;
 
   @override
@@ -795,14 +953,13 @@ class _SearchDoctorCard extends StatelessWidget {
             children: [
               Hero(
                 tag: 'doctor-${doctor.name}',
-                child: ClipRRect(
+                child: DoctorAvatar(
+                  name: doctor.name,
+                  accent: doctor.accent,
+                  image: doctor.imageAsset,
+                  width: 76,
+                  height: 82,
                   borderRadius: BorderRadius.circular(15),
-                  child: Image.asset(
-                    doctor.image,
-                    width: 76,
-                    height: 82,
-                    fit: BoxFit.cover,
-                  ),
                 ),
               ),
               const SizedBox(width: 13),
@@ -822,7 +979,7 @@ class _SearchDoctorCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${doctor.specialty} • ${doctor.hospital}',
+                      '${doctor.specialty} • ${doctor.clinic}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -830,26 +987,17 @@ class _SearchDoctorCard extends StatelessWidget {
                         fontSize: 11,
                       ),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         const Icon(
-                          CupertinoIcons.star_fill,
-                          color: Color(0xffF7B84B),
-                          size: 17,
+                          CupertinoIcons.location_solid,
+                          color: Color(0xff6D7E98),
+                          size: 13,
                         ),
-                        const SizedBox(width: 3),
+                        const SizedBox(width: 4),
                         Text(
-                          doctor.rating,
-                          style: const TextStyle(
-                            color: Color(0xff344054),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Text(
-                          doctor.experience,
+                          doctor.location,
                           style: const TextStyle(
                             color: Color(0xff697386),
                             fontSize: 11,
