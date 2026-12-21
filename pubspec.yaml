@@ -42,6 +42,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
   
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -64,6 +66,7 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
+    - assets/doctor_profiles/
     - images/droneimages/
     - images/carapp/
     - images/sigin/
