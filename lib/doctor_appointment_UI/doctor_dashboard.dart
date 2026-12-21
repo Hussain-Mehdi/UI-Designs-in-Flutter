@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'doctor_detail.dart';
+import 'doctor_profiles.dart';
 import 'doctor_search.dart';
 
 class DoctorDashboard extends StatefulWidget {
@@ -35,9 +36,11 @@ class _DoctorDashboardState extends State<DoctorDashboard>
   }
 
   Widget _reveal(Widget child, double begin, double end) {
+    final safeBegin = begin.clamp(0.0, 0.98).toDouble();
+    final safeEnd = end.clamp(safeBegin + 0.02, 1.0).toDouble();
     final animation = CurvedAnimation(
       parent: _entryController,
-      curve: Interval(begin, end, curve: Curves.easeOutCubic),
+      curve: Interval(safeBegin, safeEnd, curve: Curves.easeOutCubic),
     );
     return FadeTransition(
       opacity: animation,
@@ -51,65 +54,65 @@ class _DoctorDashboardState extends State<DoctorDashboard>
     );
   }
 
+  void _openSearch({String initialQuery = ''}) {
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 650),
+        reverseTransitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, _, _) =>
+            DoctorSearchScreen(initialQuery: initialQuery),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final curve = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curve,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.035),
+                end: Offset.zero,
+              ).animate(curve),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final specialties = <_Specialty>[
       const _Specialty(
         'Cardiology',
-        '12 doctors',
+        '1 sample profile',
         CupertinoIcons.heart,
         Color(0xffEEF5FF),
       ),
       const _Specialty(
         'Dentistry',
-        '8 doctors',
+        '1 sample profile',
         CupertinoIcons.plus_app,
         Color(0xffFFF3EA),
       ),
       const _Specialty(
         'Neurology',
-        '10 doctors',
+        '1 sample profile',
         CupertinoIcons.waveform_path_ecg,
         Color(0xffF1EEFF),
       ),
       const _Specialty(
         'Pediatrics',
-        '15 doctors',
+        '1 sample profile',
         CupertinoIcons.person_2_fill,
         Color(0xffEAF8F4),
       ),
       const _Specialty(
         'Pulmonology',
-        '6 doctors',
+        '1 sample profile',
         CupertinoIcons.wind,
         Color(0xffEEF8FC),
-      ),
-    ];
-
-    final doctors = <_Doctor>[
-      const _Doctor(
-        'Dr. Amelia Wilson',
-        'Cardiologist',
-        'Mayo Clinic',
-        '4.9',
-        '12 years',
-        'images/doctorappimages/doctor2.png',
-      ),
-      const _Doctor(
-        'Dr. Benjamin Scott',
-        'Neurologist',
-        'Bellevue Hospital',
-        '4.8',
-        '10 years',
-        'images/doctorappimages/doctor1.png',
-      ),
-      const _Doctor(
-        'Dr. Lucas Martin',
-        'Pediatrician',
-        'ACMH Hospital',
-        '4.7',
-        '8 years',
-        'images/doctorappimages/doctor.png',
       ),
     ];
 
@@ -124,16 +127,13 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                 child: _reveal(
                   Row(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: const Color(0xffE8EFFF),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.building_2_fill,
-                          color: _primary,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.asset(
+                          'assets/doctor_profiles/main_profile_avatar.png',
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -187,35 +187,7 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                       borderRadius: BorderRadius.circular(16),
                       child: TextField(
                         readOnly: true,
-                        onTap: () => Navigator.of(context).push(
-                          PageRouteBuilder<void>(
-                            transitionDuration: const Duration(
-                              milliseconds: 650,
-                            ),
-                            reverseTransitionDuration: const Duration(
-                              milliseconds: 450,
-                            ),
-                            pageBuilder: (_, animation, secondaryAnimation) =>
-                                const DoctorSearchScreen(),
-                            transitionsBuilder:
-                                (_, animation, secondaryAnimation, child) {
-                                  final curve = CurvedAnimation(
-                                    parent: animation,
-                                    curve: Curves.easeOutCubic,
-                                  );
-                                  return FadeTransition(
-                                    opacity: curve,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0, 0.035),
-                                        end: Offset.zero,
-                                      ).animate(curve),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                          ),
-                        ),
+                        onTap: _openSearch,
                         decoration: InputDecoration(
                           hintText: 'Search doctors, specialties...',
                           prefixIcon: const Icon(
@@ -262,7 +234,10 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    TextButton(onPressed: () {}, child: const Text('See all')),
+                    TextButton(
+                      onPressed: _openSearch,
+                      child: const Text('See all'),
+                    ),
                   ],
                 ),
               ),
@@ -278,52 +253,64 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, index) {
                       final specialty = specialties[index];
-                      return Container(
-                        width: 150,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: specialty.background,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 42,
-                              height: 42,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(specialty.icon, color: _primary),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
+                      return Material(
+                        color: specialty.background,
+                        borderRadius: BorderRadius.circular(18),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () =>
+                              _openSearch(initialQuery: specialty.name),
+                          child: SizedBox(
+                            width: 150,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    specialty.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: _ink,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      specialty.icon,
+                                      color: _primary,
                                     ),
                                   ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    specialty.count,
-                                    style: const TextStyle(
-                                      color: _muted,
-                                      fontSize: 12,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          specialty.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: _ink,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          specialty.count,
+                                          style: const TextStyle(
+                                            color: _muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       );
                     },
@@ -340,14 +327,17 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Top doctors',
+                      'Featured profiles',
                       style: TextStyle(
                         color: _ink,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    TextButton(onPressed: () {}, child: const Text('View all')),
+                    TextButton(
+                      onPressed: _openSearch,
+                      child: const Text('View all'),
+                    ),
                   ],
                 ),
               ),
@@ -355,10 +345,10 @@ class _DoctorDashboardState extends State<DoctorDashboard>
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
               sliver: SliverList.separated(
-                itemCount: doctors.length,
+                itemCount: doctorProfiles.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
-                  final doctor = doctors[index];
+                  final doctor = doctorProfiles[index];
                   return _reveal(
                     _DoctorCard(
                       doctor: doctor,
@@ -373,10 +363,14 @@ class _DoctorDashboardState extends State<DoctorDashboard>
                               DoctorDetail(
                                 name: doctor.name,
                                 specialty: doctor.specialty,
-                                hospital: doctor.hospital,
-                                image: doctor.image,
-                                rating: doctor.rating,
-                                experience: doctor.experience,
+                                hospital: doctor.clinic,
+                                image: doctor.imageAsset,
+                                rating: '',
+                                experience: '',
+                                location: doctor.location,
+                                focus: doctor.focus,
+                                profileUrl: doctor.sourceUrl,
+                                accent: doctor.accent,
                               ),
                           transitionsBuilder:
                               (_, animation, secondaryAnimation, child) {
@@ -419,27 +413,10 @@ class _Specialty {
   final Color background;
 }
 
-class _Doctor {
-  const _Doctor(
-    this.name,
-    this.specialty,
-    this.hospital,
-    this.rating,
-    this.experience,
-    this.image,
-  );
-  final String name;
-  final String specialty;
-  final String hospital;
-  final String rating;
-  final String experience;
-  final String image;
-}
-
 class _DoctorCard extends StatelessWidget {
   const _DoctorCard({required this.doctor, required this.onTap});
 
-  final _Doctor doctor;
+  final DoctorProfile doctor;
   final VoidCallback onTap;
 
   @override
@@ -456,14 +433,12 @@ class _DoctorCard extends StatelessWidget {
             children: [
               Hero(
                 tag: 'doctor-${doctor.name}',
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Image.asset(
-                    doctor.image,
-                    width: 96,
-                    height: 108,
-                    fit: BoxFit.cover,
-                  ),
+                child: DoctorAvatar(
+                  name: doctor.name,
+                  accent: doctor.accent,
+                  image: doctor.imageAsset,
+                  width: 96,
+                  height: 108,
                 ),
               ),
               const SizedBox(width: 14),
@@ -483,7 +458,7 @@ class _DoctorCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${doctor.specialty} • ${doctor.hospital}',
+                      '${doctor.specialty} • ${doctor.clinic}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -491,34 +466,17 @@ class _DoctorCard extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         const Icon(
-                          CupertinoIcons.star_fill,
-                          color: Color(0xffF7B84B),
-                          size: 19,
+                          CupertinoIcons.location_solid,
+                          color: Color(0xff6D7E98),
+                          size: 14,
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          doctor.rating,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          width: 4,
-                          height: 4,
-                          decoration: const BoxDecoration(
-                            color: Color(0xffCBD2DC),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          doctor.experience,
+                          doctor.location,
                           style: const TextStyle(
                             color: Color(0xff697386),
                             fontSize: 12,
