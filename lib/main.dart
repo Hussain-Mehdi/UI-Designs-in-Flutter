@@ -18,8 +18,7 @@ import 'package:simple_food_ui/doctor_appointment_UI/doctor_dashboard.dart'
     as doctor;
 import 'package:simple_food_ui/easypaisa/home_screen.dart' as easypaisa;
 import 'package:simple_food_ui/fitness%20app/forge_intro.dart' as fitness;
-import 'package:simple_food_ui/money%20management/dashboard_screen.dart'
-    as money;
+import 'package:simple_food_ui/money%20management/money_intro.dart' as money;
 import 'package:simple_food_ui/project_management/project_dashboard.dart'
     as project;
 import 'package:simple_food_ui/sadapay/home_screen.dart' as sadapay;
@@ -94,7 +93,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Budget and expenses',
       icon: Icons.wallet_outlined,
       color: const Color(0xff3A86FF),
-      builder: () => const money.MoneyDashboard(),
+      builder: () => const money.MoneyIntro(),
     ),
     _UiItem(
       title: 'Onboarding',
