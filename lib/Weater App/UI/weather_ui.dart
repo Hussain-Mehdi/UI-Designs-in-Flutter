@@ -1,394 +1,192 @@
-import 'package:flutter/material.dart';
-import 'package:simple_food_ui/httphelper/httphelper.dart';
+import 'dart:math' as math;
 
-class WeatherUI extends StatelessWidget {
+import 'package:flutter/material.dart';
+
+import 'weather_data.dart';
+import 'weather_effects.dart';
+import 'weather_home.dart';
+import 'weather_style.dart';
+
+/// Weather intro: a starlit sky, the 3D artwork floating inside slowly
+/// orbiting rings, and a headline that reveals line by line. Get Started
+/// flies the artwork into the forecast screen.
+class WeatherUI extends StatefulWidget {
+  const WeatherUI({super.key});
+
+  @override
+  State<WeatherUI> createState() => _WeatherUIState();
+}
+
+class _WeatherUIState extends State<WeatherUI>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ambient = AnimationController(
+    vsync: this,
+    duration: WeatherMotion.ambientLoop,
+  );
+
+  static const _introSkyEffects = SkyEffects(stars: 1);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (WeatherMotion.reduced(context)) {
+      _ambient.stop();
+    } else if (!_ambient.isAnimating) {
+      _ambient.repeat();
+    }
+    // Decode the forecast artwork up front so the hero flight never stutters.
+    for (final condition in WeatherCondition.values) {
+      precacheImage(
+        ResizeImage(AssetImage(condition.asset), width: 426),
+        context,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ambient.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 760),
+        reverseTransitionDuration: const Duration(milliseconds: 480),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const WeatherHomeScreen(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: WeatherMotion.emphasized,
+            reverseCurve: WeatherMotion.accelerate,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween(begin: 1.06, end: 1.0).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    double width = MediaQuery.of(context).size.width;
-    double height = MediaQuery.of(context).size.height;
-    return Material(
-        child: Container(
-            width: width,
-            height: height,
-            color: const Color(0xff131542),
-            child: mainScreen(context, width, height)));
-  }
+    final size = MediaQuery.sizeOf(context);
+    final art = math.min(size.width * 0.6, 250.0);
 
-  Widget mainScreen(BuildContext context, double width, double height) {
-    return Container(
-      child: Stack(
-        children: [
-          Positioned(
-              top: 150,
-              left: 0,
-              right: 0,
-              child: Hero(
-                tag: "TAG",
-                child: Container(
-                  height: 200,
-                  width: 200,
-                  decoration: const BoxDecoration(
-                      image: DecorationImage(
-                    fit: BoxFit.contain,
-                    image: AssetImage(
-                      "./images/weatherimages/27.png",
-                    ),
-                  )),
-                ),
-              )),
-          Positioned(
-              top: 590,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: SizedBox(
-                  child: RichText(
-                    textAlign: TextAlign.center,
-                    text: const TextSpan(
-                        text: "Weather ",
-                        style: TextStyle(fontSize: 23),
-                        children: [
-                          TextSpan(
-                            text: "News\n& Feeds",
-                            style: TextStyle(
-                                color: Color(0xffffd059),
-                                fontWeight: FontWeight.w700),
-                          )
-                        ]),
-                  ),
-                ),
-              )),
-          const Positioned(
-            top: 650,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Text(
-                "Sunshine is delicious, rain is refreshing\n wind braces us up, snow is exhilarating\n there is really no such thing as bad weather\n only different kinds of good weather.",
-                style: TextStyle(
-                    fontSize: 14,
-                    color: Color.fromARGB(255, 129, 129, 129),
-                    fontWeight: FontWeight.w500),
-                textAlign: TextAlign.center,
-              ),
-            ),
+    return Scaffold(
+      backgroundColor: WeatherPalette.base,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF1E2470),
+              WeatherPalette.baseRaised,
+              WeatherPalette.base,
+            ],
+            stops: [0.0, 0.5, 1.0],
           ),
-          Positioned(
-            top: 740,
-            left: 0,
-            right: 0,
-            child: SizedBox(
-              child: GestureDetector(
-                onTap: () {
-                  HttpHelper.request("");
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => weatherDetail(context),
-                      ));
-                },
-                child: Container(
-                  height: 45,
-                  width: 150,
-                  decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: const Color(0xffffd059)),
-                  child: const Center(
-                    child: Text(
-                      "Get Started",
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: Color.fromARGB(255, 87, 87, 87),
-                          fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        ],
-      ),
-    );
-  }
-
-  List<String> images = [
-    './images/weatherimages/4.png',
-    './images/weatherimages/6.png',
-    './images/weatherimages/8.png',
-    './images/weatherimages/13.png',
-    './images/weatherimages/16.png',
-    './images/weatherimages/26.png',
-    './images/weatherimages/28.png',
-    './images/weatherimages/30.png',
-  ];
-
-  Widget weatherDetail(BuildContext context) {
-    return Material(
-      color: const Color(0xff131542),
-      child: Stack(
-        children: [
-          Positioned(
-            top: 30,
-            child: Row(
-              children: [
-                IconButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: Colors.white,
-                    )),
-                const SizedBox(
-                  width: 90,
-                ),
-                const Text(
-                  "Weather Forcast",
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold),
-                )
-              ],
-            ),
-          ),
-          Positioned(
-            top: 100,
-            child: Padding(
-              padding: const EdgeInsets.all(15.0),
-              child: Container(
-                height: 250,
-                width: 330,
-                decoration: BoxDecoration(
-                    color: const Color(0xff1a1c49),
-                    borderRadius: BorderRadius.circular(15)),
-                child: Stack(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(40, 20, 20, 5),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            "Today",
-                            style: TextStyle(color: Colors.white, fontSize: 16),
-                          ),
-                          Text(
-                            "Sat,3 2023",
-                            style: TextStyle(color: Colors.white, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Positioned(
-                      top: 80,
-                      left: 110,
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Stack(
-                          fit: StackFit.loose,
-                          children: [
-                            Positioned(
-                              top: 8,
-                              child: Align(
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  Icons.circle_outlined,
-                                  color: Color(0xffffd059),
-                                  size: 12,
-                                ),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.center,
-                              child: Text(
-                                "C",
-                                style: TextStyle(
-                                    fontSize: 30, color: Color(0xffffd059)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                        top: 80,
-                        left: 30,
-                        child: Text(
-                          "30",
-                          style: TextStyle(
-                              fontSize: 70,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white),
-                        )),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Hero(
-                        tag: "TAG",
-                        child: Container(
-                          margin: const EdgeInsets.fromLTRB(150, 0, 0, 10),
-                          decoration: const BoxDecoration(
-                              image: DecorationImage(
-                                  image: AssetImage(
-                                      "./images/weatherimages/27.png"))),
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                      top: 200,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 20, top: 10),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.location_city,
-                              color: Color(0xffffd059),
-                            ),
-                            SizedBox(
-                              width: 5,
-                            ),
-                            Text(
-                              "Pakistan, B-17 Islamabad",
-                              style: TextStyle(
-                                  color: Color.fromARGB(255, 190, 190, 190)),
-                            )
-                          ],
-                        ),
-                      ),
-                    )
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const Positioned(
-            top: 380,
-            child: SizedBox(
-              width: 250,
-              height: 20,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  Text(
-                    "Today",
-                    style: TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                  Text(
-                    "Tomorrow",
-                    style: TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                  Text(
-                    "Next 7 Days",
-                    style: TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 400,
-            child: SizedBox(
-              height: 140,
-              width: MediaQuery.of(context).size.width,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: images.length,
-                itemBuilder: (context, index) {
-                  return weatherCards(images[index]);
-                },
-              ),
-            ),
-          ),
-          Positioned(
-            top: 550,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: SizedBox(
-                width: MediaQuery.of(context).size.width,
-                height: 200,
-                child: rainDetail(),
-              ),
-            ),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget weatherCards(String path) {
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: Container(
-        width: 100,
-        height: 120,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          color: const Color(0xff23234e),
         ),
         child: Stack(
           children: [
-            Container(
-              margin: const EdgeInsets.only(left: 35),
-              height: 60,
-              width: 60,
-              decoration: BoxDecoration(
-                  image: DecorationImage(
-                      image: AssetImage(path), fit: BoxFit.cover)),
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: WeatherEffectsPainter(
+                    clock: _ambient,
+                    effects: _introSkyEffects,
+                  ),
+                ),
+              ),
             ),
-            const Positioned(
-              top: 60,
-              child: SizedBox(
-                height: 50,
-                width: 50,
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      "10:50 AM",
-                      style: TextStyle(color: Colors.white70, fontSize: 9),
+                    const Spacer(flex: 3),
+                    _buildArtwork(art),
+                    const Spacer(flex: 2),
+                    _buildHeadline(),
+                    const SizedBox(height: 16),
+                    WeatherEntrance(
+                      delay: const Duration(milliseconds: 1050),
+                      child: Text(
+                        'Sunshine is delicious, rain is refreshing, wind braces '
+                        'us up, snow is exhilarating. There is no such thing as '
+                        'bad weather — only different kinds of good weather.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.55,
+                          fontWeight: FontWeight.w500,
+                          color: WeatherPalette.textMuted,
+                        ),
+                      ),
                     ),
-                    Text(
-                      "26",
-                      style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold),
+                    const Spacer(flex: 2),
+                    WeatherEntrance(
+                      delay: const Duration(milliseconds: 1250),
+                      offsetY: 24,
+                      child: _buildCta(),
                     ),
+                    const SizedBox(height: 28),
                   ],
                 ),
               ),
             ),
-            Positioned(top: 85, left: 30, child: celsiusIcon(12, 3)),
           ],
         ),
       ),
     );
   }
 
-  Widget celsiusIcon(double cSize, double iconSize) {
+  Widget _buildArtwork(double art) {
     return SizedBox(
-      width: 20,
-      height: 20,
+      width: art * 1.4,
+      height: art * 1.25,
       child: Stack(
-        fit: StackFit.loose,
+        alignment: Alignment.center,
         children: [
-          Positioned(
-            top: 2,
-            left: 12,
-            child: Align(
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.circle_outlined,
-                color: const Color(0xffffd059),
-                size: iconSize,
+          // Orbit rings fade in, then rotate slowly in opposite directions.
+          WeatherEntrance(
+            delay: const Duration(milliseconds: 200),
+            duration: const Duration(milliseconds: 1200),
+            offsetY: 0,
+            scaleFrom: 0.7,
+            child: AnimatedBuilder(
+              animation: _ambient,
+              builder: (context, _) => CustomPaint(
+                size: Size.square(art * 1.32),
+                painter: _OrbitRingsPainter(turn: _ambient.value),
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.center,
-            child: Text(
-              "C",
-              style: TextStyle(fontSize: cSize, color: const Color(0xffffd059)),
+          SunGlow(strength: 1, clock: _ambient, size: art * 1.3),
+          WeatherEntrance(
+            duration: const Duration(milliseconds: 900),
+            offsetY: 30,
+            scaleFrom: 0.6,
+            child: AnimatedBuilder(
+              animation: _ambient,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(0, math.sin(_ambient.value * math.pi * 4) * 8),
+                child: child,
+              ),
+              child: Hero(
+                tag: weatherHeroTag,
+                child: weatherImage(
+                  WeatherCondition.partlyCloudy.asset,
+                  size: art,
+                ),
+              ),
             ),
           ),
         ],
@@ -396,80 +194,162 @@ class WeatherUI extends StatelessWidget {
     );
   }
 
-  Widget rainDetail() {
-    return Stack(
+  Widget _buildHeadline() {
+    const lineStyle = TextStyle(
+      fontSize: 36,
+      height: 1.15,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.8,
+      color: WeatherPalette.textPrimary,
+    );
+    return Column(
       children: [
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            Text(
-              "Monday",
-              style: TextStyle(
-                  fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-            ),
-            Text(
-              "Tuesday",
-              style: TextStyle(
-                  fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-            ),
-            Text(
-              "Wednessday",
-              style: TextStyle(
-                  fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-            ),
-            Text(
-              "Thursday",
-              style: TextStyle(
-                  fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-            ),
-          ],
-        ),
-        const Positioned(
-          top: 170,
-          left: 40,
-          child: SizedBox(
-            width: 400,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        WeatherEntrance(
+          delay: const Duration(milliseconds: 650),
+          offsetY: 22,
+          child: const Text.rich(
+            TextSpan(
+              text: 'Weather ',
               children: [
-                Text(
-                  "10:30 AM",
-                  style: TextStyle(
-                      fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-                ),
-                Text(
-                  "10:30 AM",
-                  style: TextStyle(
-                      fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-                ),
-                Text(
-                  "10:30 AM",
-                  style: TextStyle(
-                      fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-                ),
-                Text(
-                  "10:30 AM",
-                  style: TextStyle(
-                      fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
-                ),
-                Text(
-                  "10:30 AM",
-                  style: TextStyle(
-                      fontSize: 10, color: Color.fromARGB(255, 155, 155, 155)),
+                TextSpan(
+                  text: 'News',
+                  style: TextStyle(color: WeatherPalette.sun),
                 ),
               ],
             ),
+            style: lineStyle,
           ),
         ),
-        Container(
-          margin: const EdgeInsets.only(bottom: 30),
-          decoration: const BoxDecoration(
-              image: DecorationImage(
-                  image: AssetImage("./images/weatherimages/graph.png"),
-                  fit: BoxFit.cover)),
-        )
+        WeatherEntrance(
+          delay: const Duration(milliseconds: 820),
+          offsetY: 22,
+          child: Text(
+            '& Feeds',
+            style: lineStyle.copyWith(color: WeatherPalette.sun),
+          ),
+        ),
       ],
     );
   }
+
+  Widget _buildCta() {
+    return WeatherPressable(
+      key: const ValueKey('weather-get-started'),
+      semanticLabel: 'Get Started',
+      onTap: _start,
+      child: Container(
+        height: 58,
+        constraints: const BoxConstraints(maxWidth: 320),
+        decoration: BoxDecoration(
+          gradient: WeatherPalette.sunGradient,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: WeatherPalette.sun.withValues(alpha: 0.38),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            children: [
+              // Light sweep at the start of every ambient loop invites a tap.
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _ambient,
+                  builder: (context, _) {
+                    final t = _ambient.value / 0.28;
+                    if (t >= 1) return const SizedBox.shrink();
+                    return FractionalTranslation(
+                      translation: Offset(-1 + 2.2 * t, 0),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0),
+                              Colors.white.withValues(alpha: 0.45),
+                              Colors.white.withValues(alpha: 0),
+                            ],
+                            stops: const [0.3, 0.5, 0.7],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Get Started',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: WeatherPalette.base,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 19,
+                      color: WeatherPalette.base,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrbitRingsPainter extends CustomPainter {
+  _OrbitRingsPainter({required this.turn});
+
+  final double turn;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final outer = size.width / 2;
+
+    void dashedRing(double radius, double rotation, int dashes, double alpha) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: alpha);
+      final rect = Rect.fromCircle(center: center, radius: radius);
+      final step = 2 * math.pi / dashes;
+      for (var i = 0; i < dashes; i++) {
+        canvas.drawArc(rect, rotation + i * step, step * 0.45, false, paint);
+      }
+    }
+
+    dashedRing(outer, turn * 2 * math.pi, 48, 0.14);
+    dashedRing(outer * 0.8, -turn * 2 * math.pi, 28, 0.1);
+
+    // A small "satellite" sun dot riding the outer ring.
+    final angle = turn * 2 * math.pi - math.pi / 3;
+    canvas.drawCircle(
+      center + Offset(math.cos(angle), math.sin(angle)) * outer,
+      4,
+      Paint()..color = WeatherPalette.sun,
+    );
+    canvas.drawCircle(
+      center + Offset(math.cos(angle), math.sin(angle)) * outer,
+      9,
+      Paint()..color = WeatherPalette.sun.withValues(alpha: 0.18),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrbitRingsPainter oldDelegate) =>
+      oldDelegate.turn != turn;
 }
