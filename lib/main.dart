@@ -13,7 +13,7 @@ import 'package:simple_food_ui/On%20Boarding%20Screen/onboarding_screen.dart'
 import 'package:simple_food_ui/SignIn%20Pages/dashboard_screen.dart' as signin;
 import 'package:simple_food_ui/Todo%20App%20UI/project_dashboard.dart' as todo;
 import 'package:simple_food_ui/Weater%20App/UI/weather_ui.dart' as weather;
-import 'package:simple_food_ui/car%20app/car_dashboard.dart' as car;
+import 'package:simple_food_ui/car%20app/car_intro.dart' as car;
 import 'package:simple_food_ui/doctor_appointment_UI/doctor_dashboard.dart'
     as doctor;
 import 'package:simple_food_ui/easypaisa/home_screen.dart' as easypaisa;
@@ -74,7 +74,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Vehicle showcase',
       icon: Icons.directions_car_outlined,
       color: const Color(0xff3D5A80),
-      builder: () => const car.CarDashboard(),
+      builder: () => const car.CarIntro(),
     ),
     _UiItem(
       title: 'Fitness',
