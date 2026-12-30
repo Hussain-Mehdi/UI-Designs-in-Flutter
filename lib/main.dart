@@ -53,7 +53,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Skincare catalog',
       icon: Icons.spa_outlined,
       color: const Color(0xffC96F8B),
-      builder: () => beauty.SkinProductScreen(),
+      builder: () => const beauty.SkinProductScreen(),
     ),
     _UiItem(
       title: 'Drone App',
