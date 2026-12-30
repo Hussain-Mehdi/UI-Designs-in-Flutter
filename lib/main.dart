@@ -17,8 +17,7 @@ import 'package:simple_food_ui/car%20app/car_intro.dart' as car;
 import 'package:simple_food_ui/doctor_appointment_UI/doctor_dashboard.dart'
     as doctor;
 import 'package:simple_food_ui/easypaisa/home_screen.dart' as easypaisa;
-import 'package:simple_food_ui/fitness%20app/fitness_homescreen.dart'
-    as fitness;
+import 'package:simple_food_ui/fitness%20app/forge_intro.dart' as fitness;
 import 'package:simple_food_ui/money%20management/dashboard_screen.dart'
     as money;
 import 'package:simple_food_ui/project_management/project_dashboard.dart'
@@ -81,7 +80,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Workout tracking',
       icon: Icons.fitness_center,
       color: const Color(0xffE63946),
-      builder: () => const fitness.FitnessHomeScreen(),
+      builder: () => const fitness.ForgeIntro(),
     ),
     _UiItem(
       title: 'Mindscape',
