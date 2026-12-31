@@ -70,6 +70,17 @@ flutter:
     - images/beautyproductimages/
     - images/droneimages/
     - images/carapp/
+    - images/shoesapp/
+    - images/managementapp/team1.jpg
+    - images/managementapp/team2.jpg
+    - images/managementapp/team3.jpg
+    - images/managementapp/team4.jpg
+    - images/managementapp/team5.jpg
+    - images/todoapp/avatar1.jpg
+    - images/todoapp/avatar2.jpg
+    - images/todoapp/avatar3.jpg
+    - images/todoapp/avatar4.jpg
+    - images/todoapp/avatar5.jpg
     - images/sigin/
     - images/mindscape/
     - images/moneymanagement/
