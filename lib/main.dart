@@ -11,7 +11,7 @@ import 'package:simple_food_ui/MindScap/dashboard.dart' as mindscape;
 import 'package:simple_food_ui/On%20Boarding%20Screen/onboarding_screen.dart'
     as onboarding;
 import 'package:simple_food_ui/SignIn%20Pages/dashboard_screen.dart' as signin;
-import 'package:simple_food_ui/Todo%20App%20UI/project_dashboard.dart' as todo;
+import 'package:simple_food_ui/Todo%20App%20UI/project_screen.dart' as todo;
 import 'package:simple_food_ui/Weater%20App/UI/weather_ui.dart' as weather;
 import 'package:simple_food_ui/car%20app/car_intro.dart' as car;
 import 'package:simple_food_ui/doctor_appointment_UI/doctor_dashboard.dart'
@@ -118,7 +118,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Sneaker shopping',
       icon: Icons.shopping_bag_outlined,
       color: const Color(0xffD62828),
-      builder: () => shoes.ShoesDashboard(),
+      builder: () => const shoes.ShoesDashboard(),
     ),
     _UiItem(
       title: 'Management',
@@ -139,7 +139,7 @@ class Dashboard extends StatelessWidget {
       subtitle: 'Daily project checklist',
       icon: Icons.checklist_rounded,
       color: const Color(0xff2A9D8F),
-      builder: () => const todo.ProjectDashBoard(),
+      builder: () => const todo.MyProject(),
     ),
     _UiItem(
       title: 'Weather',
