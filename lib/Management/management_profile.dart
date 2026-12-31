@@ -1,358 +1,635 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
-class ManagementProfile extends StatelessWidget {
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'management_model.dart';
+import 'management_project.dart';
+import 'management_style.dart';
+import 'management_transitions.dart';
+
+/// The original Profile: the navy card with photo and stats, the Folders
+/// row and the My Team list. Stats are live and count up.
+class ManagementProfile extends StatefulWidget {
   const ManagementProfile({super.key});
 
   @override
+  State<ManagementProfile> createState() => _ManagementProfileState();
+}
+
+class _ManagementProfileState extends State<ManagementProfile> {
+  bool _allFolders = false;
+  bool _allTeams = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      child: Column(
-        children: [
-          const SizedBox(
-            height: 50,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(18.0),
-            child: Container(
-              height: 350,
-              width: 350,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: const Color(0xff0d3571),
+    final pad = MediaQuery.paddingOf(context);
+    return ListView(
+      key: const ValueKey('mgmt-profile-scroll'),
+      padding: EdgeInsets.only(top: pad.top, bottom: pad.bottom + 110),
+      physics: const BouncingScrollPhysics(),
+      children: [
+        const MgmtEntrance(
+          offset: Offset(0, -10),
+          child: SizedBox(
+            height: 54,
+            child: Center(
+              child: Text(
+                'Profile',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: MgmtPalette.navy,
+                ),
               ),
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(18, 4, 18, 0),
+          child: _ProfileCard(),
+        ),
+        _SectionHeader(
+          title: 'Folders',
+          expanded: _allFolders,
+          buttonKey: 'mgmt-folders-all',
+          delay: 360,
+          onTap: () => setState(() => _allFolders = !_allFolders),
+        ),
+        AnimatedSize(
+          duration: MgmtMotion.size(context, MgmtMotion.medium),
+          curve: MgmtMotion.emphasized,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: MgmtMotion.of(context, MgmtMotion.medium),
+            switchInCurve: const Interval(0.3, 1),
+            switchOutCurve: const Interval(0.5, 1),
+            child: _allFolders
+                ? const _FolderGrid(key: ValueKey('grid'))
+                : const _FolderRow(key: ValueKey('row')),
+          ),
+        ),
+        _SectionHeader(
+          title: 'My Team',
+          expanded: _allTeams,
+          buttonKey: 'mgmt-teams-all',
+          delay: 460,
+          onTap: () => setState(() => _allTeams = !_allTeams),
+        ),
+        ValueListenableBuilder<List<Project>>(
+          valueListenable: MgmtStore.projects,
+          builder: (context, projects, _) {
+            final teams = [
+              for (final id in ['ecommerce', 'ai', 'food'])
+                projects.firstWhere((p) => p.id == id),
+              if (_allTeams)
+                for (final p in projects)
+                  if (!['ecommerce', 'ai', 'food'].contains(p.id)) p,
+            ];
+            return AnimatedSize(
+              duration: MgmtMotion.size(context, MgmtMotion.medium),
+              curve: MgmtMotion.emphasized,
+              alignment: Alignment.topCenter,
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const CircleAvatar(
-                    radius: 50,
-                    backgroundImage:
-                        AssetImage("./images/managementapp/pot2.jpg"),
-                  ),
-                  const SizedBox(
-                    height: 10,
-                  ),
-                  const Text(
-                    "Rachard A.Backman",
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white),
-                  ),
-                  const Text(
-                    "Software Engineer",
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: Colors.white),
-                  ),
-                  const SizedBox(
-                    height: 50,
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Column(
-                        children: const [
-                          Text(
-                            "75K",
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          ),
-                          Text(
-                            "Follower",
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white),
-                          ),
-                        ],
+                  for (final (i, p) in teams.indexed)
+                    MgmtEntrance(
+                      key: ValueKey('team-${p.id}'),
+                      delay: Duration(
+                        milliseconds: (i < 3 ? 520 : 0) + 70 * (i % 4),
                       ),
-                      Column(
-                        children: const [
-                          Text(
-                            "16K",
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          ),
-                          Text(
-                            "Follower",
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white),
-                          ),
-                        ],
-                      ),
-                      Column(
-                        children: const [
-                          Text(
-                            "600K",
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          ),
-                          Text(
-                            "Follower",
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white),
-                          ),
-                        ],
-                      ),
-                    ],
-                  )
+                      child: _TeamRow(project: p),
+                    ),
                 ],
               ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return MgmtEntrance(
+      delay: const Duration(milliseconds: 80),
+      offset: const Offset(0, 40),
+      child: Container(
+        key: const ValueKey('mgmt-profile-card'),
+        padding: const EdgeInsets.fromLTRB(16, 30, 16, 28),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: MgmtPalette.deep,
+          boxShadow: [
+            BoxShadow(
+              color: MgmtPalette.deep.withValues(alpha: 0.35),
+              blurRadius: 24,
+              offset: const Offset(0, 12),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(
-                top: 5, left: 20.0, right: 20, bottom: 15),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Text(
-                  "Folders",
-                  style: TextStyle(
-                      color: Color(0xff0d3571),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800),
+          ],
+        ),
+        child: Column(
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: MgmtMotion.of(
+                context,
+                const Duration(milliseconds: 900),
+              ),
+              curve: Curves.easeOutBack,
+              builder: (context, t, child) => Transform.scale(
+                scale: 0.6 + 0.4 * t,
+                child: Opacity(opacity: t.clamp(0.0, 1.0), child: child),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white24, width: 2),
                 ),
-                Text(
-                  "See all",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                )
-              ],
+                child: const Avatar(person: me, size: 100),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              me.name,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              me.role,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.white.withValues(alpha: 0.8),
+              ),
+            ),
+            const SizedBox(height: 34),
+            ValueListenableBuilder<List<Project>>(
+              valueListenable: MgmtStore.projects,
+              builder: (context, projects, _) => ValueListenableBuilder(
+                valueListenable: MgmtStore.meetings,
+                builder: (context, meetings, _) {
+                  final tasks = projects.fold<int>(
+                    0,
+                    (s, p) => s + p.doneCount,
+                  );
+                  final today = dateOnly(MgmtClock.now());
+                  final week = meetings
+                      .where(
+                        (m) =>
+                            !m.start.isBefore(today) &&
+                            m.start.isBefore(
+                              today.add(const Duration(days: 7)),
+                            ),
+                      )
+                      .length;
+                  return Row(
+                    children: [
+                      _Stat(
+                        value: projects.length,
+                        label: 'Projects',
+                        statKey: 'mgmt-stat-projects',
+                      ),
+                      _Stat(
+                        value: tasks,
+                        label: 'Tasks done',
+                        statKey: 'mgmt-stat-tasks',
+                      ),
+                      _Stat(
+                        value: week,
+                        label: 'Meetings',
+                        statKey: 'mgmt-stat-meetings',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({
+    required this.value,
+    required this.label,
+    required this.statKey,
+  });
+
+  final int value;
+  final String label;
+  final String statKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          CountUp(
+            key: ValueKey(statKey),
+            value: value.toDouble(),
+            format: (v) => '${v.round()}',
+            duration: const Duration(milliseconds: 1200),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
             ),
           ),
-          SizedBox(
-            height: 120,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: createFolder(),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.8),
             ),
           ),
-          Padding(
-            padding:
-                const EdgeInsets.only(top: 5, bottom: 5, left: 20.0, right: 20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Text(
-                  "My Team",
-                  style: TextStyle(
-                      color: Color(0xff0d3571),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  "See all",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                )
-              ],
-            ),
-          ),
-          Expanded(
-              child: ListView(
-            scrollDirection: Axis.vertical,
-            children: createTeam(),
-          )),
         ],
       ),
     );
   }
+}
 
-  List<Widget> createFolder() {
-    List<Widget> folders = [];
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.expanded,
+    required this.buttonKey,
+    required this.delay,
+    required this.onTap,
+  });
 
-    List<String> projectdetail = [
-      './images/managementapp/folder.png',
-      'Dribble share',
-      'Draw.io',
-      'Notion',
-      'FlatIcons',
-      'May 12,2023',
-      'March 24,2022',
-      'Sept 12,2021',
-      'Dec 12,2023',
-      '0xff0d3571'
-    ];
-    int i = 0;
+  final String title;
+  final bool expanded;
+  final String buttonKey;
+  final int delay;
+  final VoidCallback onTap;
 
-    while (i < 4) {
-      Padding folder = Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 5),
-          child: Container(
-            width: 325,
-            height: 20,
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                color: const Color(0xffebf1fd)),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 15, top: 5, left: 40),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  ImageIcon(
-                    AssetImage(projectdetail[0]),
-                    size: 50,
-                    color: const Color(0xff0a3e7b),
+  @override
+  Widget build(BuildContext context) {
+    return MgmtEntrance(
+      delay: Duration(milliseconds: delay),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 10, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: MgmtPalette.deep,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            TextButton(
+              key: ValueKey(buttonKey),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              child: AnimatedSwitcher(
+                duration: MgmtMotion.of(context, MgmtMotion.quick),
+                child: Text(
+                  expanded ? 'Show less' : 'See all',
+                  key: ValueKey(expanded),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: MgmtPalette.navy,
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 20.0, bottom: 10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.max,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(
-                          height: 20,
-                        ),
-                        Text(
-                          projectdetail[1 + i],
-                          style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xff0a3e7b)),
-                        ),
-                        const Text(
-                          "Project",
-                          style:
-                              TextStyle(fontSize: 8, color: Color(0xff0a3e7b)),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 15, left: 0.0),
-                          child: SizedBox(
-                            width: 60,
-                            height: 20,
-                            child: Stack(
-                              children: const [
-                                Positioned(
-                                  left: 0,
-                                  child: CircleAvatar(
-                                    radius: 10,
-                                    backgroundImage: AssetImage(
-                                        "./images/managementapp/pot1.jpg"),
-                                  ),
-                                ),
-                                Positioned(
-                                  left: 35,
-                                  child: CircleAvatar(
-                                    radius: 10,
-                                    backgroundImage: AssetImage(
-                                        "./images/managementapp/pot1.jpg"),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 20,
-                                  child: CircleAvatar(
-                                    radius: 12,
-                                    backgroundImage: AssetImage(
-                                        "./images/managementapp/pot1.jpg"),
-                                  ),
-                                )
-                              ],
-                            ),
-                          ),
-                        )
-                      ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FolderRow extends StatelessWidget {
+  const _FolderRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 124,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        physics: const BouncingScrollPhysics(),
+        children: [
+          for (final (i, f) in folders.indexed)
+            MgmtEntrance(
+              delay: Duration(milliseconds: 400 + 70 * i),
+              offset: const Offset(40, 0),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: SizedBox(width: 250, child: _FolderCard(folder: f)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FolderGrid extends StatelessWidget {
+  const _FolderGrid({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        children: [
+          for (final (i, f) in folders.indexed)
+            MgmtEntrance(
+              delay: Duration(milliseconds: 60 * i),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(height: 108, child: _FolderCard(folder: f)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FolderCard extends StatelessWidget {
+  const _FolderCard({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = folder;
+    return MgmtPressable(
+      key: ValueKey('mgmt-folder-${f.id}'),
+      onTap: () => showFolder(context, f),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(22, 14, 16, 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          color: MgmtPalette.tile,
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.folder_rounded, size: 50, color: MgmtPalette.navy),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    f.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: MgmtPalette.navy,
                     ),
                   ),
+                  Text(
+                    '${f.files} files',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: MgmtPalette.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  AvatarStack(ids: f.team, size: 22, ring: MgmtPalette.tile),
                 ],
               ),
             ),
-          ));
-
-      folders.add(folder);
-      i++;
-    }
-    return folders;
+          ],
+        ),
+      ),
+    );
   }
+}
 
-  List<Widget> createTeam() {
-    List<Widget> folders = [];
+class _TeamRow extends StatelessWidget {
+  const _TeamRow({required this.project});
 
-    List<String> projectdetail = [
-      './images/managementapp/shopping.png',
-      './images/managementapp/ai.png',
-      './images/managementapp/dish.png',
-      'E-commerce  Application',
-      'Artifical Intelligence',
-      'Food',
-      'Project on Process',
-      "Complelte",
-      'Started',
-    ];
-    int i = 0;
+  final Project project;
 
-    while (i < 3) {
-      Padding folder = Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 5),
-        child: Container(
-            width: 300,
-            height: 100,
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                color: const Color(0xffebf1fd)),
-            child: Center(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: const Color.fromARGB(255, 215, 223, 240),
-                  radius: 30,
-                  child: ImageIcon(AssetImage(projectdetail[i])),
-                ),
-                title: Text(
-                  projectdetail[3 + i],
+  @override
+  Widget build(BuildContext context) {
+    final p = project;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      child: Builder(
+        builder: (rowContext) => MgmtPressable(
+          key: ValueKey('mgmt-team-${p.id}'),
+          scale: 0.98,
+          onTap: () => Navigator.of(context).push(
+            mgmtFlipRoute(
+              ProjectPage(projectId: p.id),
+              globalRect(rowContext),
+              _TeamCard(project: p),
+            ),
+          ),
+          child: _TeamCard(project: p),
+        ),
+      ),
+    );
+  }
+}
+
+class _TeamCard extends StatelessWidget {
+  const _TeamCard({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = project;
+    return Container(
+      height: 92,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(15),
+        color: MgmtPalette.tile,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(
+              color: MgmtPalette.tileDeep,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(p.icon, color: MgmtPalette.navy),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xff0a3e7b)),
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: MgmtPalette.navy,
+                  ),
                 ),
-                subtitle: Text(
-                  projectdetail[6 + i],
-                  style: const TextStyle(
+                const SizedBox(height: 2),
+                AnimatedSwitcher(
+                  duration: MgmtMotion.of(context, MgmtMotion.quick),
+                  child: Text(
+                    p.status,
+                    key: ValueKey(p.status),
+                    style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: Color.fromARGB(255, 148, 148, 148)),
+                      fontWeight: p.complete ? FontWeight.w700 : null,
+                      color: p.complete
+                          ? MgmtPalette.success
+                          : MgmtPalette.grey,
+                    ),
+                  ),
                 ),
-                trailing: Padding(
-                  padding: const EdgeInsets.only(top: 0, left: 0.0),
-                  child: SizedBox(
-                    width: 60,
-                    height: 20,
-                    child: Stack(
-                      children: const [
-                        Positioned(
-                          child: CircleAvatar(
-                            radius: 10,
-                            backgroundImage:
-                                AssetImage("./images/managementapp/pot1.jpg"),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          AvatarStack(ids: p.team, size: 24, max: 2, ring: MgmtPalette.tile),
+        ],
+      ),
+    );
+  }
+}
+
+/// A folder's files in a sheet that rises with its rows dealt in.
+Future<void> showFolder(BuildContext context, Folder f) =>
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: MgmtPalette.callBg.withValues(alpha: 0.4),
+      builder: (sheet) {
+        final pad = MediaQuery.paddingOf(sheet);
+        return Container(
+          key: const ValueKey('mgmt-folder-sheet'),
+          padding: EdgeInsets.fromLTRB(20, 10, 20, math.max(pad.bottom, 16)),
+          decoration: const BoxDecoration(
+            color: MgmtPalette.page,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: MgmtPalette.line,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.folder_rounded,
+                    size: 34,
+                    color: MgmtPalette.navy,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      f.name,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: MgmtPalette.navy,
+                      ),
+                    ),
+                  ),
+                  AvatarStack(ids: f.team, size: 26),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${f.files} files · Recent',
+                style: const TextStyle(fontSize: 12, color: MgmtPalette.grey),
+              ),
+              const SizedBox(height: 10),
+              for (final (i, item) in f.items.indexed)
+                MgmtEntrance(
+                  delay: Duration(milliseconds: 120 + 60 * i),
+                  offset: const Offset(0, 14),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: MgmtPalette.tile,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(_fileIcon(item), color: MgmtPalette.navy),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            item,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: MgmtPalette.navy,
+                            ),
                           ),
                         ),
-                        Positioned(
-                          left: 15,
-                          child: CircleAvatar(
-                            radius: 10,
-                            backgroundImage:
-                                AssetImage("./images/managementapp/pot1.jpg"),
+                        Text(
+                          '${2 + i * 3}h ago',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: MgmtPalette.grey,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-            )),
-      );
+            ],
+          ),
+        );
+      },
+    );
 
-      folders.add(folder);
-      i++;
-    }
-    return folders;
-  }
+IconData _fileIcon(String name) {
+  final ext = name.split('.').last;
+  return switch (ext) {
+    'fig' || 'svg' || 'png' => Icons.image_outlined,
+    'mp4' => Icons.movie_outlined,
+    'pdf' => Icons.picture_as_pdf_outlined,
+    'zip' => Icons.folder_zip_outlined,
+    _ => Icons.description_outlined,
+  };
 }
